@@ -1,0 +1,105 @@
+import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/session";
+import { blobConfigurado, subirArchivoBlob, tipoPorMagicBytes } from "@/lib/eir";
+import { leerDocumento, nombreDocumento, textoBusqueda, TIPOS_VEHICULO_DOC, vincularLectura } from "@/lib/documento-ia";
+import { parseFechaDoc } from "@/lib/vencimientos";
+
+export const maxDuration = 120;
+
+const MAX_ARCHIVO = 4 * 1024 * 1024; // límite de body de Vercel Functions: 4.5 MB
+const MAX_PARA_IA = 3.2 * 1024 * 1024; // el gateway recibe base64 (+33 %) en JSON
+
+/**
+ * POST /api/documentos/subir — multipart con `archivo` (PDF/JPG/PNG ≤ 4 MB).
+ * Sube al Blob privado, la IA lo clasifica y lo guarda directo: tipo, nombre, vencimiento, vínculo al
+ * vehículo/empleado y texto de búsqueda. En documentos de un vehículo completa sus datos.
+ * Si la IA no responde, se guarda igual como "Otro" con el nombre del archivo.
+ */
+export async function POST(req: NextRequest) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_ARCHIVO + 64 * 1024) {
+    return NextResponse.json({ error: "El archivo supera 4 MB" }, { status: 413 });
+  }
+  const form = await req.formData().catch(() => null);
+  const archivo = form?.get("archivo");
+  if (!(archivo instanceof File) || archivo.size === 0) return NextResponse.json({ error: "Falta el archivo" }, { status: 400 });
+  if (archivo.size > MAX_ARCHIVO) return NextResponse.json({ error: "El archivo supera 4 MB" }, { status: 413 });
+  const buf = Buffer.from(await archivo.arrayBuffer());
+  const tipoArchivo = tipoPorMagicBytes(buf);
+  if (!tipoArchivo) return NextResponse.json({ error: "Solo PDF, JPG o PNG" }, { status: 400 });
+  if (!blobConfigurado()) return NextResponse.json({ error: "El almacenamiento de archivos no está configurado" }, { status: 503 });
+
+  const [archivoUrl, r] = await Promise.all([
+    subirArchivoBlob(buf, tipoArchivo, "documentos").catch((e) => {
+      console.error("[documentos/subir] blob", e instanceof Error ? e.message : e);
+      return null;
+    }),
+    buf.length <= MAX_PARA_IA
+      ? leerDocumento(buf, tipoArchivo).catch((e) => {
+          console.error("[documentos/subir] IA", e instanceof Error ? e.message : e);
+          return null;
+        })
+      : Promise.resolve(null),
+  ]);
+  if (!archivoUrl) return NextResponse.json({ error: "No se pudo guardar el archivo" }, { status: 502 });
+
+  const nombreArchivo = (archivo.name || "documento").replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 120);
+  const l = r?.lectura ?? null;
+  const { vehiculoId, empleadoId } = l ? await vincularLectura(l) : { vehiculoId: null, empleadoId: null };
+  const venc = l?.vencimiento ? parseFechaDoc(l.vencimiento) : null;
+  const fecha = l?.fechaEmision ? parseFechaDoc(l.fechaEmision) : null;
+
+  const doc = await prisma.$transaction(async (tx) => {
+    // Documento de UN vehículo: se completan sus datos con lo leído (sin borrar lo que no vino).
+    if (l && vehiculoId && TIPOS_VEHICULO_DOC.has(l.tipo)) {
+      const data: Prisma.VehiculoUpdateInput = {};
+      const v = l.vehiculo;
+      if (v?.marca) data.marca = v.marca;
+      if (v?.modelo) data.modelo = v.modelo;
+      if (v?.anio) data.anio = v.anio;
+      if (v?.motor) data.motor = v.motor;
+      if (v?.chasis) data.chasis = v.chasis;
+      if (l.tipo === "seguro_vehiculo" && l.emisor) data.ciaSeguro = l.emisor;
+      if (Object.keys(data).length) await tx.vehiculo.update({ where: { id: vehiculoId }, data });
+    }
+    return tx.documento.create({
+      data: {
+        tipo: l?.tipo ?? "otro",
+        nombre: l ? nombreDocumento(l, nombreArchivo) : nombreArchivo,
+        archivoUrl,
+        archivoTipo: tipoArchivo,
+        fecha: fecha instanceof Date ? fecha : null,
+        vencimiento: venc instanceof Date ? venc : null,
+        monto: l?.monto ?? null,
+        emisor: l?.emisor ?? null,
+        numero: l?.numero ?? null,
+        textoBusqueda: l ? textoBusqueda(l) : null,
+        vehiculoId,
+        empleadoId,
+      },
+      include: {
+        empleado: { select: { id: true, nombre: true, apellido: true } },
+        vehiculo: { select: { id: true, patente: true, modelo: true } },
+      },
+    });
+  });
+
+  const { archivoUrl: _u, ...publico } = doc;
+  void _u;
+  return NextResponse.json(
+    {
+      ...publico,
+      tieneArchivo: true,
+      leido: !!l,
+      aviso: !l
+        ? buf.length > MAX_PARA_IA
+          ? "Muy grande para leerlo automáticamente (máx. 3 MB): quedó como “Otro”, editá el tipo."
+          : "No se pudo leer: quedó como “Otro”, editá el tipo."
+        : null,
+    },
+    { status: 201 }
+  );
+}

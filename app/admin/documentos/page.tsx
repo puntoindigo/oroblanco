@@ -1,66 +1,65 @@
 import { prisma } from "@/lib/prisma";
-import { AlarmClock, ScanText, Upload } from "lucide-react";
+import { AlarmClock, FilePlus2 } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
-import DocumentosTable from "@/components/admin/documentos-table";
-import { labelTipo } from "@/lib/vencimientos";
+import DocumentosExplorer from "@/components/admin/documentos-explorer";
 import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
-
 export default async function DocumentosPage() {
   await requireSession();
-  const rawDocs = await prisma.documento.findMany({
-    include: {
-      empleado: { select: { nombre: true, apellido: true } },
-      vehiculo: { select: { patente: true, modelo: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [rawDocs, vehiculos, empleados] = await Promise.all([
+    prisma.documento.findMany({
+      include: {
+        empleado: { select: { id: true, nombre: true, apellido: true } },
+        vehiculo: { select: { id: true, patente: true, modelo: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.vehiculo.findMany({ select: { id: true, patente: true, marca: true, modelo: true }, orderBy: { patente: "asc" } }),
+    prisma.empleado.findMany({ select: { id: true, nombre: true, apellido: true }, orderBy: [{ apellido: "asc" }, { nombre: "asc" }] }),
+  ]);
 
+  // La URL del Blob privado no viaja al cliente: el archivo se sirve por /api/documentos/[id]/archivo.
   const documentos = rawDocs.map((d) => ({
-    ...d,
-    // La URL del Blob privado no viaja al cliente: la tabla solo necesita saber si hay archivo
-    // (se sirve por /api/documentos/[id]/archivo con sesión).
-    archivoUrl: d.archivoUrl ? "privado" : null,
+    id: d.id,
+    tipo: d.tipo,
+    nombre: d.nombre,
+    emisor: d.emisor,
+    numero: d.numero,
+    notas: d.notas,
+    textoBusqueda: d.textoBusqueda,
+    url: d.url,
+    tieneArchivo: !!d.archivoUrl,
     fecha: d.fecha ? d.fecha.toISOString() : null,
     vencimiento: d.vencimiento ? d.vencimiento.toISOString() : null,
     createdAt: d.createdAt.toISOString(),
+    empleado: d.empleado,
+    vehiculo: d.vehiculo,
   }));
-
-  const byTipo = documentos.reduce<Record<string, number>>((acc, d) => {
-    acc[d.tipo] = (acc[d.tipo] ?? 0) + 1;
-    return acc;
-  }, {});
 
   return (
     <PageContainer>
       <PageHeader
         title="Documentos"
-        description={
-          <>
-            {documentos.length} archivos ·{" "}
-            {Object.entries(byTipo)
-              .map(([t, c]) => `${labelTipo(t)}: ${c}`)
-              .join(" · ")}
-          </>
-        }
+        description="Buscá y descargá al toque, o subí archivos y el sistema los clasifica solo."
         actions={
           <>
             <ActionLink href="/admin/vencimientos" variant="secondary">
               <AlarmClock aria-hidden /> Vencimientos
             </ActionLink>
-            <ActionLink href="/admin/documentos/leer" variant="secondary">
-              <ScanText aria-hidden /> Leer póliza / VTV con IA
-            </ActionLink>
-            <ActionLink href="/admin/documentos/nuevo">
-              <Upload aria-hidden /> Cargar documento
+            <ActionLink href="/admin/documentos/nuevo" variant="secondary">
+              <FilePlus2 aria-hidden /> Carga manual
             </ActionLink>
           </>
         }
       />
-      <DocumentosTable documentos={documentos} />
+      <DocumentosExplorer
+        documentos={documentos}
+        vehiculos={vehiculos.map((v) => ({ id: v.id, label: `${v.patente} · ${v.marca} ${v.modelo}`.trim() }))}
+        empleados={empleados.map((e) => ({ id: e.id, label: `${e.apellido ? `${e.apellido}, ` : ""}${e.nombre}` }))}
+      />
     </PageContainer>
   );
 }

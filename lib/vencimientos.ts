@@ -26,6 +26,13 @@ export const TIPOS_DOCUMENTO: Record<string, TipoDocumento> = {
   recibo_sueldo: { label: "Recibo sueldo", aplica: "chofer", alertaDias: null },
   gasto_combustible: { label: "Combustible", aplica: "vehiculo", alertaDias: null },
   comprobante_pago: { label: "Comprobante pago", aplica: "ninguno", alertaDias: null },
+  art: { label: "ART — certificado / nómina", aplica: "ninguno", alertaDias: 10 },
+  f931: { label: "F.931 ARCA (cargas sociales)", aplica: "ninguno", alertaDias: null },
+  constancia_arca: { label: "Constancia ARCA / inscripción", aplica: "ninguno", alertaDias: null },
+  seguro_carga: { label: "Seguro de carga / RC", aplica: "ninguno", alertaDias: 30 },
+  habilitacion_empresa: { label: "Habilitación / registro de la empresa", aplica: "ninguno", alertaDias: 30 },
+  dni: { label: "DNI", aplica: "chofer", alertaDias: 60 },
+  alta_temprana: { label: "Alta temprana (ARCA)", aplica: "chofer", alertaDias: null },
   otro: { label: "Otro", aplica: "ambos", alertaDias: 30 },
 };
 

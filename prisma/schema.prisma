@@ -150,27 +150,27 @@ model Viaje {
 }
 
 model Gasto {
-  id             String         @id @default(cuid())
-  fecha          DateTime
-  descripcion    String
-  monto          Float
-  tipo           TipoGasto      @default(OTRO)
-  nroComprobante String?
-  vehiculoId     String?
-  vehiculo       Vehiculo?      @relation(fields: [vehiculoId], references: [id])
-  viajeId        String?
-  viaje          Viaje?         @relation(fields: [viajeId], references: [id])
-  proveedorCuit  String? // CUIT del proveedor (se completa al conciliar con una factura recibida)
-  factura        Factura? // factura recibida conciliada con este gasto
-  mantenimiento  Mantenimiento? // mantenimiento de flota registrado también como gasto
-  liquidacion    Liquidacion?   @relation("LiquidacionGastoPago") // pago de una liquidación de chofer
+  id                    String         @id @default(cuid())
+  fecha                 DateTime
+  descripcion           String
+  monto                 Float
+  tipo                  TipoGasto      @default(OTRO)
+  nroComprobante        String?
+  vehiculoId            String?
+  vehiculo              Vehiculo?      @relation(fields: [vehiculoId], references: [id])
+  viajeId               String?
+  viaje                 Viaje?         @relation(fields: [viajeId], references: [id])
+  proveedorCuit         String? // CUIT del proveedor (se completa al conciliar con una factura recibida)
+  factura               Factura? // factura recibida conciliada con este gasto
+  mantenimiento         Mantenimiento? // mantenimiento de flota registrado también como gasto
+  liquidacion           Liquidacion?   @relation("LiquidacionGastoPago") // pago de una liquidación de chofer
   // Adelanto / viático entregado a un empleado; se sugiere descontarlo en su próxima liquidación.
-  empleadoId     String?
-  empleado       Empleado?      @relation(fields: [empleadoId], references: [id], onDelete: SetNull)
+  empleadoId            String?
+  empleado              Empleado?      @relation(fields: [empleadoId], references: [id], onDelete: SetNull)
   // Liquidación en la que este gasto ya se descontó como adelanto (null = todavía no descontado).
   liquidacionAdelantoId String?
-  liquidacionAdelanto   Liquidacion? @relation("LiquidacionAdelantos", fields: [liquidacionAdelantoId], references: [id], onDelete: SetNull)
-  createdAt      DateTime       @default(now())
+  liquidacionAdelanto   Liquidacion?   @relation("LiquidacionAdelantos", fields: [liquidacionAdelantoId], references: [id], onDelete: SetNull)
+  createdAt             DateTime       @default(now())
 
   @@index([empleadoId, fecha])
 }
@@ -242,25 +242,26 @@ model PagoFactura {
 }
 
 model Documento {
-  id          String    @id @default(cuid())
-  tipo        String // seguro_vehiculo | recibo_sueldo | gasto_combustible | comprobante_pago | otro
-  nombre      String
-  url         String? // link externo (Drive, etc.), solo http/https
-  archivoUrl  String? // archivo subido al Blob privado (documentos/), se sirve por /api/documentos/[id]/archivo
-  archivoTipo String? // application/pdf | image/jpeg | image/png
-  fecha       DateTime?
-  monto       Float?
-  empleadoId  String?
-  empleado    Empleado? @relation(fields: [empleadoId], references: [id])
-  vehiculoId  String?
-  vehiculo    Vehiculo? @relation(fields: [vehiculoId], references: [id])
-  viajeId     String?
-  viaje       Viaje?    @relation(fields: [viajeId], references: [id])
-  notas       String?
-  emisor      String? // compañía/organismo que lo emite (p. ej. la aseguradora de una póliza)
-  numero      String? // número de póliza / certificado / recibo
-  vencimiento DateTime? // para alertas de documentación (VTV, licencia, psicoaptitud, seguros…)
-  createdAt   DateTime  @default(now())
+  id            String    @id @default(cuid())
+  tipo          String // seguro_vehiculo | recibo_sueldo | gasto_combustible | comprobante_pago | otro
+  nombre        String
+  url           String? // link externo (Drive, etc.), solo http/https
+  archivoUrl    String? // archivo subido al Blob privado (documentos/), se sirve por /api/documentos/[id]/archivo
+  archivoTipo   String? // application/pdf | image/jpeg | image/png
+  fecha         DateTime?
+  monto         Float?
+  empleadoId    String?
+  empleado      Empleado? @relation(fields: [empleadoId], references: [id])
+  vehiculoId    String?
+  vehiculo      Vehiculo? @relation(fields: [vehiculoId], references: [id])
+  viajeId       String?
+  viaje         Viaje?    @relation(fields: [viajeId], references: [id])
+  notas         String?
+  emisor        String? // compañía/organismo que lo emite (p. ej. la aseguradora de una póliza)
+  numero        String? // número de póliza / certificado / recibo
+  textoBusqueda String? // lo que leyó la IA para el buscador: personas, CUIL, dominios, período, resumen
+  vencimiento   DateTime? // para alertas de documentación (VTV, licencia, psicoaptitud, seguros…)
+  createdAt     DateTime  @default(now())
 
   @@index([vencimiento])
 }
@@ -377,28 +378,28 @@ model Mantenimiento {
 // Liquidación de un chofer por un período: viajes incluidos × monto fijo o % del precio neto − adelantos.
 // Los montos los calcula el servidor (lib/liquidacion-calculo.ts).
 model Liquidacion {
-  id             String    @id @default(cuid())
-  empleadoId     String
-  empleado       Empleado  @relation(fields: [empleadoId], references: [id])
-  desde          DateTime
-  hasta          DateTime
-  modo           String // por_viaje | porcentaje
-  montoPorViaje  Float?
-  porcentaje     Float?
-  cantidadViajes Int       @default(0)
-  subtotal       Float     @default(0)
-  adelantos      Float     @default(0)
-  total          Float     @default(0)
-  estado         String    @default("borrador") // borrador | pagada
-  fechaPago      DateTime?
-  gastoId        String?   @unique // gasto SUELDO creado al marcarla pagada
-  gasto          Gasto?    @relation("LiquidacionGastoPago", fields: [gastoId], references: [id], onDelete: SetNull)
-  adelantosGastos Gasto[]  @relation("LiquidacionAdelantos") // gastos descontados como adelantos
-  notas          String?
-  detalle        Json? // foto por viaje al liquidar: [{ id, fecha, origen, destino, contenedorNum, precioNeto, importe }]
-  viajes         Viaje[]
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  empleadoId      String
+  empleado        Empleado  @relation(fields: [empleadoId], references: [id])
+  desde           DateTime
+  hasta           DateTime
+  modo            String // por_viaje | porcentaje
+  montoPorViaje   Float?
+  porcentaje      Float?
+  cantidadViajes  Int       @default(0)
+  subtotal        Float     @default(0)
+  adelantos       Float     @default(0)
+  total           Float     @default(0)
+  estado          String    @default("borrador") // borrador | pagada
+  fechaPago       DateTime?
+  gastoId         String?   @unique // gasto SUELDO creado al marcarla pagada
+  gasto           Gasto?    @relation("LiquidacionGastoPago", fields: [gastoId], references: [id], onDelete: SetNull)
+  adelantosGastos Gasto[]   @relation("LiquidacionAdelantos") // gastos descontados como adelantos
+  notas           String?
+  detalle         Json? // foto por viaje al liquidar: [{ id, fecha, origen, destino, contenedorNum, precioNeto, importe }]
+  viajes          Viaje[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([empleadoId, desde])
 }
