@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseKm } from "@/lib/mantenimiento-calculo";
+import { logBorrado } from "@/lib/auditoria";
+import { borrarArchivoBlob } from "@/lib/eir";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -40,21 +42,58 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 }
 
-export async function DELETE(req: NextRequest, { params }: Params) {
+/**
+ * DELETE /api/vehiculos/[id] — solo si no tiene historial (viajes, gastos, mantenimientos, EIR,
+ * pesadas): en ese caso hay que desactivarlo. Sus documentos (póliza, VTV…) se borran con él.
+ */
+export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
   const { id } = await params;
+  const v = await prisma.vehiculo.findUnique({
+    where: { id },
+    select: {
+      patente: true,
+      _count: { select: { viajes: true, gastos: true, mantenimientos: true, eirs: true, pesadas: true } },
+    },
+  });
+  if (!v) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  const c = v._count;
+  const historial = [
+    c.viajes && `${c.viajes} viaje(s)`,
+    c.gastos && `${c.gastos} gasto(s)`,
+    c.mantenimientos && `${c.mantenimientos} mantenimiento(s)`,
+    c.eirs && `${c.eirs} EIR`,
+    c.pesadas && `${c.pesadas} pesada(s)`,
+  ].filter(Boolean);
+  if (historial.length) {
+    return NextResponse.json(
+      { error: `${v.patente} tiene ${historial.join(", ")}: desactivalo en lugar de borrarlo.` },
+      { status: 409 }
+    );
+  }
+
+  let archivos: string[];
   try {
-    await prisma.vehiculo.delete({ where: { id } });
+    archivos = await prisma.$transaction(async (tx) => {
+      const docs = await tx.documento.findMany({ where: { vehiculoId: id }, select: { archivoUrl: true } });
+      await tx.documento.deleteMany({ where: { vehiculoId: id } });
+      await tx.vehiculo.delete({ where: { id } });
+      return docs.map((d) => d.archivoUrl).filter((u): u is string => !!u);
+    });
   } catch (e) {
-    if ((e as { code?: string }).code === "P2003") {
-      return NextResponse.json(
-        { error: "El camión tiene historial de mantenimiento: desactivalo en lugar de borrarlo." },
-        { status: 409 }
-      );
+    const code = (e as { code?: string }).code;
+    if (code === "P2003") {
+      return NextResponse.json({ error: "Tiene registros asociados: desactivalo en lugar de borrarlo." }, { status: 409 });
     }
+    if (code === "P2025") return NextResponse.json({ error: "No encontrado" }, { status: 404 });
     throw e;
+  }
+  logBorrado("vehiculo", id, session.email);
+  // Archivos de sus documentos, si ningún otro documento los usa.
+  for (const url of new Set(archivos)) {
+    if (!(await prisma.documento.count({ where: { archivoUrl: url } }))) await borrarArchivoBlob(url, "documentos");
   }
   return NextResponse.json({ ok: true });
 }

@@ -4,12 +4,14 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
-import { Car, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Car, ChevronRight, Plus, Search, X } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import { EmptyState } from "@/components/ui/empty-state";
-import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
+import { Input, Select } from "@/components/ui/form";
+import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
 import { Pill } from "@/components/ui/pill";
+import { cn } from "@/lib/utils";
 import type { EstadoSeguro } from "@/lib/documento-vehiculo";
 
 const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success" | "warning" | "danger" }> = {
@@ -18,6 +20,8 @@ const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success"
   vencido: { txt: "Vencido", tone: "danger" },
   sin_seguro: { txt: "Sin póliza", tone: "danger" },
 };
+// Para ordenar por seguro: primero lo que necesita atención.
+const SEGURO_ORDEN: Record<EstadoSeguro["estado"], number> = { sin_seguro: 0, vencido: 1, por_vencer: 2, al_dia: 3 };
 
 type Vehiculo = {
   id: string; patente: string; marca: string; modelo: string;
@@ -26,37 +30,134 @@ type Vehiculo = {
   seguro?: EstadoSeguro;
 };
 
+type Columna = "patente" | "marca" | "anio" | "tipo" | "seguro" | "compania" | "activo";
+const COLUMNAS: { key: Columna; label: string; className?: string }[] = [
+  { key: "patente", label: "Patente" },
+  { key: "marca", label: "Marca / Modelo" },
+  { key: "anio", label: "Año", className: "hidden sm:table-cell" },
+  { key: "tipo", label: "Tipo", className: "hidden md:table-cell" },
+  { key: "seguro", label: "Seguro" },
+  { key: "compania", label: "Compañía", className: "hidden lg:table-cell" },
+  { key: "activo", label: "Estado" },
+];
+
+/** Minúsculas, sin tildes ni puntuación: "SEGUROS B. RIVADAVIA COOP. LTDA." ≈ "Seguros B Rivadavia Coop Ltda". */
+const norm = (s: string | null | undefined) =>
+  (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const compacto = (s: string | null | undefined) => norm(s).replace(/\s/g, "");
+
+const companiaDe = (v: Vehiculo) => v.seguro?.compania ?? v.ciaSeguro ?? null;
+
+/** Clave de compañía: ignora mayúsculas, puntos y palabras genéricas ("seguros", "s.a.", "coop"…). */
+const RELLENO = new Set(["seguros", "seguro", "compania", "cia", "de", "sa", "sau", "s", "a", "u", "coop", "cooperativa", "ltda", "limitada"]);
+function claveCompania(s: string | null): string {
+  const t = norm(s).split(" ").filter((w) => w && !RELLENO.has(w));
+  return t.join(" ") || norm(s);
+}
+
+/**
+ * Búsqueda: cada palabra tiene que aparecer en algún dato del vehículo (patente, marca, modelo,
+ * tipo, año, motor, chasis o compañía). La patente se compara sin espacios ("ag 990" → AG990WS).
+ */
+function coincide(v: Vehiculo, q: string): boolean {
+  const palabras = norm(q).split(" ").filter(Boolean);
+  if (!palabras.length) return true;
+  if (compacto(v.patente).includes(compacto(q))) return true;
+  const texto = norm([v.patente, v.marca, v.modelo, v.tipo, v.anio, v.motor, v.chasis, companiaDe(v)].join(" "));
+  const textoCompacto = texto.replace(/\s/g, "");
+  return palabras.every((p) => texto.includes(p) || textoCompacto.includes(p));
+}
+
+function valorOrden(v: Vehiculo, col: Columna): string | number {
+  switch (col) {
+    case "patente": return v.patente;
+    case "marca": return norm(`${v.marca} ${v.modelo}`);
+    case "anio": return v.anio ?? -1;
+    case "tipo": return norm(v.tipo);
+    case "seguro":
+      // Estado y, dentro del mismo estado, el que vence antes primero.
+      return SEGURO_ORDEN[v.seguro?.estado ?? "sin_seguro"] * 1e13 + (v.seguro?.vence ? new Date(v.seguro.vence).getTime() : 0);
+    case "compania": return norm(companiaDe(v)) || "￿"; // sin compañía al final
+    case "activo": return v.activo ? 0 : 1;
+  }
+}
+
+const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { timeZone: "UTC" });
+
 export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Vehiculo[] }) {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>(initial);
+  const [q, setQ] = useState("");
+  const [compania, setCompania] = useState("");
+  const [seguro, setSeguro] = useState("");
+  const [estado, setEstado] = useState("");
+  const [tipo, setTipo] = useState("");
+  const [orden, setOrden] = useState<{ col: Columna; dir: "asc" | "desc" }>({ col: "patente", dir: "asc" });
+
+  // Opciones de compañía agrupando variantes del mismo nombre; se muestra la más larga.
+  const companias = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const v of vehiculos) {
+      const c = companiaDe(v);
+      if (!c) continue;
+      const k = claveCompania(c);
+      if (!m.has(k) || c.length > m.get(k)!.length) m.set(k, c);
+    }
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
+  }, [vehiculos]);
+  const tipos = useMemo(() => [...new Set(vehiculos.map((v) => v.tipo))].sort((a, b) => a.localeCompare(b, "es")), [vehiculos]);
+
+  const visibles = useMemo(() => {
+    const out = vehiculos.filter((v) => {
+      if (!coincide(v, q)) return false;
+      if (compania === "_sin" ? !!companiaDe(v) : compania && claveCompania(companiaDe(v)) !== compania) return false;
+      const es = v.seguro?.estado ?? "sin_seguro";
+      if (seguro === "atencion" ? es === "al_dia" : seguro && es !== seguro) return false;
+      if (estado === "activo" && !v.activo) return false;
+      if (estado === "inactivo" && v.activo) return false;
+      if (tipo && v.tipo !== tipo) return false;
+      return true;
+    });
+    const signo = orden.dir === "asc" ? 1 : -1;
+    return out.sort((a, b) => {
+      const x = valorOrden(a, orden.col);
+      const y = valorOrden(b, orden.col);
+      const r = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "es", { numeric: true });
+      return r * signo || a.patente.localeCompare(b.patente);
+    });
+  }, [vehiculos, q, compania, seguro, estado, tipo, orden]);
 
   const listItems = useMemo(
-    () => vehiculos.map((v) => ({ id: v.id, href: `/admin/vehiculos/${v.id}/editar` })),
-    [vehiculos]
+    () => visibles.map((v) => ({ id: v.id, href: `/admin/vehiculos/${v.id}/editar` })),
+    [visibles]
   );
   useKeyboardList(listItems, "/admin/vehiculos");
   const { activeId } = useAdminKeyboardContext();
 
+  const hayFiltros = !!(q || compania || seguro || estado || tipo);
+  function limpiar() {
+    setQ(""); setCompania(""); setSeguro(""); setEstado(""); setTipo("");
+  }
+
+  function ordenarPor(col: Columna) {
+    setOrden((o) => (o.col === col ? { col, dir: o.dir === "asc" ? "desc" : "asc" } : { col, dir: "asc" }));
+  }
+
   async function toggleActivo(v: Vehiculo) {
-    await fetch(`/api/vehiculos/${v.id}`, {
+    const res = await fetch(`/api/vehiculos/${v.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ activo: !v.activo }),
     });
-    setVehiculos((prev) => prev.map((x) => x.id === v.id ? { ...x, activo: !v.activo } : x));
+    if (res.ok) setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, activo: !v.activo } : x)));
   }
 
-  async function deleteVehiculo(id: string) {
-    if (!confirm("¿Eliminar vehículo? Solo es posible si no tiene viajes o gastos asociados.")) return;
-    const res = await fetch(`/api/vehiculos/${id}`, { method: "DELETE" });
-    if (res.ok) setVehiculos((prev) => prev.filter((v) => v.id !== id));
-    else alert("No se puede eliminar: tiene registros asociados.");
-  }
+  const conProblemas = vehiculos.filter((v) => v.activo && (v.seguro?.estado ?? "sin_seguro") !== "al_dia").length;
 
   return (
     <PageContainer>
       <PageHeader
         title="Vehículos"
-        description={`Flota disponible para asignar a viajes · ${vehiculos.filter((v) => v.activo).length} activos de ${vehiculos.length}`}
+        description={`Flota disponible para asignar a viajes · ${vehiculos.filter((v) => v.activo).length} activos de ${vehiculos.length}${conProblemas ? ` · ${conProblemas} con el seguro a revisar` : ""}`}
         actions={
           <ActionLink href="/admin/vehiculos/nuevo">
             <Plus aria-hidden /> Nuevo vehículo
@@ -72,56 +173,142 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
           action={<ActionLink href="/admin/vehiculos/nuevo">Nuevo vehículo</ActionLink>}
         />
       ) : (
-        <TableShell>
-          <table className={tableCls}>
-            <TableHead headers={["Patente", "Marca / Modelo", "Año", "Tipo", "Seguro", "Estado", ""]} />
-            <tbody className={tbodyCls}>
-              {vehiculos.map((v) => (
-                <tr key={v.id} className={rowCls(activeId === v.id)}>
-                  <td className="px-4 py-3 font-mono font-semibold text-navy">{v.patente}</td>
-                  <td className="px-4 py-3 text-navy">
-                    {v.marca} {v.modelo}
-                    {(v.motor || v.chasis) && (
-                      <span className="block text-[10px] text-acero">
-                        {v.motor && `Motor: ${v.motor}`}{v.motor && v.chasis && " · "}{v.chasis && `Chasis: ${v.chasis}`}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-acero">{v.anio ?? "—"}</td>
-                  <td className="px-4 py-3 text-xs text-acero">{v.tipo}</td>
-                  <td className="px-4 py-3 text-xs text-acero">
-                    {v.seguro ? (
-                      <Pill
-                        tone={SEGURO_PILL[v.seguro.estado].tone}
-                        title={v.seguro.vence ? `Cubierto hasta ${new Date(v.seguro.vence).toLocaleDateString("es-AR", { timeZone: "UTC" })}` : undefined}
+        <>
+          <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
+            <div className="relative sm:col-span-2 lg:col-span-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-acero" aria-hidden />
+              <Input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar dominio, marca, modelo, motor, chasis…"
+                aria-label="Buscar vehículo"
+                className="pl-9"
+              />
+            </div>
+            <Select value={compania} onChange={(e) => setCompania(e.target.value)} aria-label="Compañía de seguro">
+              <option value="">Todas las compañías</option>
+              {companias.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              <option value="_sin">Sin compañía</option>
+            </Select>
+            <Select value={seguro} onChange={(e) => setSeguro(e.target.value)} aria-label="Estado del seguro">
+              <option value="">Seguro: todos</option>
+              <option value="atencion">A revisar (no al día)</option>
+              <option value="al_dia">Al día</option>
+              <option value="por_vencer">Por vencer</option>
+              <option value="vencido">Vencido</option>
+              <option value="sin_seguro">Sin póliza</option>
+            </Select>
+            <Select value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Estado del vehículo">
+              <option value="">Activos e inactivos</option>
+              <option value="activo">Solo activos</option>
+              <option value="inactivo">Solo inactivos</option>
+            </Select>
+            <Select value={tipo} onChange={(e) => setTipo(e.target.value)} aria-label="Tipo de vehículo">
+              <option value="">Todos los tipos</option>
+              {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+            </Select>
+            {hayFiltros && (
+              <button type="button" onClick={limpiar} className="inline-flex items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold text-acero hover:text-navy">
+                <X className="size-3.5" aria-hidden /> Limpiar
+              </button>
+            )}
+          </div>
+
+          <TableShell footer={hayFiltros ? `${visibles.length} de ${vehiculos.length} vehículos` : undefined}>
+            <table className={tableCls}>
+              <thead>
+                <tr className={theadRowCls}>
+                  {COLUMNAS.map((c) => {
+                    const activa = orden.col === c.key;
+                    const Icono = !activa ? ArrowUpDown : orden.dir === "asc" ? ArrowUp : ArrowDown;
+                    return (
+                      <th
+                        key={c.key}
+                        className={cn(thCls, "p-0", c.className)}
+                        aria-sort={activa ? (orden.dir === "asc" ? "ascending" : "descending") : "none"}
                       >
-                        {SEGURO_PILL[v.seguro.estado].txt}
-                        {v.seguro.vence && ` · ${new Date(v.seguro.vence).toLocaleDateString("es-AR", { timeZone: "UTC" })}`}
-                      </Pill>
-                    ) : null}
-                    <span className="mt-0.5 block">{v.seguro?.compania ?? v.ciaSeguro ?? "—"}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <button onClick={() => toggleActivo(v)}
-                      className={`text-xs font-semibold px-2 py-0.5 rounded-full ${v.activo ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500"}`}>
-                      {v.activo ? "Activo" : "Inactivo"}
-                    </button>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                    <Link href={`/admin/vehiculos/${v.id}/editar`} className="text-xs text-navy-light hover:underline">
-                      Ficha y documentos
-                    </Link>
-                    <button onClick={() => deleteVehiculo(v.id)} className="text-xs text-red-400 hover:text-red-600">
-                      Borrar
-                    </button>
-                    </div>
-                  </td>
+                        <button
+                          type="button"
+                          onClick={() => ordenarPor(c.key)}
+                          className={cn("flex w-full items-center gap-1 px-4 py-3 uppercase tracking-wider hover:text-navy", activa && "text-navy")}
+                        >
+                          {c.label}
+                          <Icono className={cn("size-3", !activa && "opacity-40")} aria-hidden />
+                        </button>
+                      </th>
+                    );
+                  })}
+                  <th className={cn(thCls, "w-12")}><span className="sr-only">Abrir ficha</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableShell>
+              </thead>
+              <tbody className={tbodyCls}>
+                {visibles.map((v) => {
+                  const href = `/admin/vehiculos/${v.id}/editar`;
+                  return (
+                    <tr key={v.id} className={rowCls(activeId === v.id, !v.activo ? "opacity-60" : undefined)}>
+                      <td className="px-4 py-3 font-mono font-semibold text-navy">
+                        <Link href={href} className="hover:underline">{v.patente}</Link>
+                      </td>
+                      <td className="px-4 py-3 text-navy">
+                        {v.marca} {v.modelo}
+                        {(v.motor || v.chasis) && (
+                          <span className="block text-[10px] text-acero">
+                            {v.motor && `Motor: ${v.motor}`}{v.motor && v.chasis && " · "}{v.chasis && `Chasis: ${v.chasis}`}
+                          </span>
+                        )}
+                      </td>
+                      <td className="hidden px-4 py-3 text-xs text-acero sm:table-cell">{v.anio ?? "—"}</td>
+                      <td className="hidden px-4 py-3 text-xs text-acero md:table-cell">{v.tipo}</td>
+                      <td className="px-4 py-3 text-xs">
+                        {v.seguro && (
+                          <Pill tone={SEGURO_PILL[v.seguro.estado].tone} title={v.seguro.vence ? `Cubierto hasta ${fecha(v.seguro.vence)}` : undefined}>
+                            {SEGURO_PILL[v.seguro.estado].txt}
+                            {v.seguro.vence && ` · ${fecha(v.seguro.vence)}`}
+                          </Pill>
+                        )}
+                        <span className="mt-0.5 block text-acero lg:hidden">{companiaDe(v) ?? ""}</span>
+                      </td>
+                      <td className="hidden px-4 py-3 text-xs text-acero lg:table-cell">{companiaDe(v) ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        <button
+                          onClick={() => toggleActivo(v)}
+                          title={v.activo ? "Desactivar" : "Activar"}
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${v.activo ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500"}`}
+                        >
+                          {v.activo ? "Activo" : "Inactivo"}
+                        </button>
+                      </td>
+                      <td className="px-2 py-3 text-right">
+                        <Link
+                          href={href}
+                          aria-label={`Ficha y documentos de ${v.patente}`}
+                          title="Ficha y documentos"
+                          className="inline-flex size-9 items-center justify-center rounded-lg text-navy hover:bg-oro/15"
+                        >
+                          <ChevronRight className="size-5" strokeWidth={3} aria-hidden />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {visibles.length === 0 && (
+                  <tr>
+                    <td colSpan={COLUMNAS.length + 1}>
+                      <EmptyState
+                        compact
+                        icon={Search}
+                        title="Ningún vehículo coincide"
+                        description="Probá con otra búsqueda o limpiá los filtros."
+                        action={<button type="button" onClick={limpiar} className="text-sm font-semibold text-navy-light hover:underline">Limpiar filtros</button>}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </TableShell>
+        </>
       )}
     </PageContainer>
   );

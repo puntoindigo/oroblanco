@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ShieldCheck, ShieldAlert, ShieldX } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import VehiculoForm from "@/components/admin/vehiculo-form";
+import BorrarVehiculo from "./borrar-vehiculo";
 import DocVehiculoLector from "@/components/admin/doc-vehiculo-lector";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
@@ -51,6 +52,7 @@ export default async function EditarVehiculoPage({ params }: Props) {
       <PageHeader
         title="Editar vehículo"
         description={<span className="font-mono">{vehiculo.patente} · {vehiculo.marca} {vehiculo.modelo}</span>}
+        actions={<BorrarVehiculo id={vehiculo.id} patente={vehiculo.patente} documentos={documentos.length} />}
       />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* key: si el lector actualiza el vehículo, el form se rearma con los datos nuevos (no pisa con los viejos). */}
