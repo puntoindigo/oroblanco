@@ -1,16 +1,50 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ShieldCheck, ShieldAlert, ShieldX } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import VehiculoForm from "@/components/admin/vehiculo-form";
+import DocVehiculoLector from "@/components/admin/doc-vehiculo-lector";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Pill } from "@/components/ui/pill";
 import { requireSession } from "@/lib/require-session";
+import { estadoSeguro } from "@/lib/documento-vehiculo";
+import { ESTADO_VTO_COLOR, ESTADO_VTO_LABEL, estadoVencimiento, fechaCorta, labelTipo, OBLIGATORIOS, textoDias } from "@/lib/vencimientos";
 
 type Props = { params: Promise<{ id: string }> };
+
+export const dynamic = "force-dynamic";
 
 export default async function EditarVehiculoPage({ params }: Props) {
   await requireSession();
   const { id } = await params;
-  const vehiculo = await prisma.vehiculo.findUnique({ where: { id } });
+  const vehiculo = await prisma.vehiculo.findUnique({
+    where: { id },
+    include: {
+      documentos: {
+        select: { id: true, tipo: true, nombre: true, emisor: true, numero: true, fecha: true, vencimiento: true, archivoUrl: true, url: true },
+        orderBy: [{ vencimiento: "desc" }, { createdAt: "desc" }],
+      },
+    },
+  });
   if (!vehiculo) notFound();
+  const { documentos, ...datos } = vehiculo;
+  const seguro = estadoSeguro(documentos, vehiculo.ciaSeguro);
+  const faltan = OBLIGATORIOS.vehiculo.filter((t) => !documentos.some((d) => d.tipo === t));
+
+  const SeguroIcon = seguro.estado === "al_dia" ? ShieldCheck : seguro.estado === "por_vencer" ? ShieldAlert : ShieldX;
+  const seguroCls = {
+    al_dia: "border-green-200 bg-green-50 text-green-800",
+    por_vencer: "border-amber-200 bg-amber-50 text-amber-800",
+    vencido: "border-red-200 bg-red-50 text-red-700",
+    sin_seguro: "border-red-200 bg-red-50 text-red-700",
+  }[seguro.estado];
+  const seguroTxt = {
+    al_dia: "Seguro al día",
+    por_vencer: "Seguro por vencer",
+    vencido: "Seguro vencido",
+    sin_seguro: "Sin póliza cargada",
+  }[seguro.estado];
 
   return (
     <PageContainer>
@@ -18,7 +52,67 @@ export default async function EditarVehiculoPage({ params }: Props) {
         title="Editar vehículo"
         description={<span className="font-mono">{vehiculo.patente} · {vehiculo.marca} {vehiculo.modelo}</span>}
       />
-      <VehiculoForm vehiculo={vehiculo} />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {/* key: si el lector actualiza el vehículo, el form se rearma con los datos nuevos (no pisa con los viejos). */}
+        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro].join("|")} vehiculo={datos} />
+
+        <div className="space-y-5">
+          <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${seguroCls}`}>
+            <SeguroIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold">{seguroTxt}</p>
+              <p className="text-xs opacity-90">
+                {seguro.compania ? `Compañía: ${seguro.compania}` : "Compañía sin cargar"}
+                {seguro.vence && ` · cubierto hasta ${fechaCorta(seguro.vence)} (${textoDias(seguro.dias)})`}
+              </p>
+            </div>
+          </div>
+
+          <Panel>
+            <PanelHeader
+              title="Documentación"
+              description={faltan.length ? `Falta cargar: ${faltan.map(labelTipo).join(", ")}` : "Pólizas, recibos, VTV y cédulas de este vehículo."}
+            />
+            <DocVehiculoLector
+              vehiculoId={vehiculo.id}
+              vehiculos={[{ id: datos.id, patente: datos.patente, marca: datos.marca, modelo: datos.modelo, anio: datos.anio, tipo: datos.tipo, motor: datos.motor, chasis: datos.chasis, ciaSeguro: datos.ciaSeguro }]}
+            />
+            {documentos.length > 0 && (
+              <ul className="mt-4 divide-y divide-navy/6 border-t border-navy/6">
+                {documentos.map((d) => {
+                  const v = d.vencimiento ? estadoVencimiento(d.vencimiento, d.tipo) : null;
+                  return (
+                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-navy">{d.nombre}</p>
+                        <p className="text-[11px] text-acero">
+                          {[labelTipo(d.tipo), d.emisor, d.numero && `N° ${d.numero}`].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {v && (
+                          <Pill className={ESTADO_VTO_COLOR[v.estado]} title={textoDias(v.dias)}>
+                            {fechaCorta(d.vencimiento)} · {ESTADO_VTO_LABEL[v.estado]}
+                          </Pill>
+                        )}
+                        {d.archivoUrl ? (
+                          <a href={`/api/documentos/${d.id}/archivo`} target="_blank" rel="noopener noreferrer" className="text-xs text-navy-light hover:underline">Ver</a>
+                        ) : d.url && /^https?:\/\//i.test(d.url) ? (
+                          <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-xs text-navy-light hover:underline">Ver</a>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="mt-3 text-xs text-acero">
+              También aparecen en <Link href="/admin/documentos" className="text-navy-light hover:underline">Documentos</Link> y{" "}
+              <Link href="/admin/vencimientos" className="text-navy-light hover:underline">Vencimientos</Link>.
+            </p>
+          </Panel>
+        </div>
+      </div>
     </PageContainer>
   );
 }

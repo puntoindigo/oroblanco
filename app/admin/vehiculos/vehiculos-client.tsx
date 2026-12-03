@@ -9,11 +9,21 @@ import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
+import { Pill } from "@/components/ui/pill";
+import type { EstadoSeguro } from "@/lib/documento-vehiculo";
+
+const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success" | "warning" | "danger" }> = {
+  al_dia: { txt: "Al día", tone: "success" },
+  por_vencer: { txt: "Por vencer", tone: "warning" },
+  vencido: { txt: "Vencido", tone: "danger" },
+  sin_seguro: { txt: "Sin póliza", tone: "danger" },
+};
 
 type Vehiculo = {
   id: string; patente: string; marca: string; modelo: string;
   anio: number | null; tipo: string; activo: boolean;
   motor?: string | null; chasis?: string | null; ciaSeguro?: string | null;
+  seguro?: EstadoSeguro;
 };
 
 export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Vehiculo[] }) {
@@ -79,7 +89,18 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
                   </td>
                   <td className="px-4 py-3 text-xs text-acero">{v.anio ?? "—"}</td>
                   <td className="px-4 py-3 text-xs text-acero">{v.tipo}</td>
-                  <td className="px-4 py-3 text-xs text-acero">{v.ciaSeguro ?? "—"}</td>
+                  <td className="px-4 py-3 text-xs text-acero">
+                    {v.seguro ? (
+                      <Pill
+                        tone={SEGURO_PILL[v.seguro.estado].tone}
+                        title={v.seguro.vence ? `Cubierto hasta ${new Date(v.seguro.vence).toLocaleDateString("es-AR", { timeZone: "UTC" })}` : undefined}
+                      >
+                        {SEGURO_PILL[v.seguro.estado].txt}
+                        {v.seguro.vence && ` · ${new Date(v.seguro.vence).toLocaleDateString("es-AR", { timeZone: "UTC" })}`}
+                      </Pill>
+                    ) : null}
+                    <span className="mt-0.5 block">{v.seguro?.compania ?? v.ciaSeguro ?? "—"}</span>
+                  </td>
                   <td className="px-4 py-3">
                     <button onClick={() => toggleActivo(v)}
                       className={`text-xs font-semibold px-2 py-0.5 rounded-full ${v.activo ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500"}`}>
@@ -89,7 +110,7 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                     <Link href={`/admin/vehiculos/${v.id}/editar`} className="text-xs text-navy-light hover:underline">
-                      Editar
+                      Ficha y documentos
                     </Link>
                     <button onClick={() => deleteVehiculo(v.id)} className="text-xs text-red-400 hover:text-red-600">
                       Borrar

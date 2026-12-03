@@ -42,6 +42,9 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     throw e;
   }
   logBorrado("documento", id, session.email);
-  if (doc.archivoUrl) await borrarArchivoBlob(doc.archivoUrl, "documentos");
+  // Solo se borra el archivo si ningún otro documento lo usa.
+  if (doc.archivoUrl && !(await prisma.documento.count({ where: { archivoUrl: doc.archivoUrl } }))) {
+    await borrarArchivoBlob(doc.archivoUrl, "documentos");
+  }
   return NextResponse.json({ ok: true });
 }

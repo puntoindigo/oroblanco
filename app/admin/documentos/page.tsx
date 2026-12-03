@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { AlarmClock, Upload } from "lucide-react";
+import { AlarmClock, ScanText, Upload } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import DocumentosTable from "@/components/admin/documentos-table";
@@ -50,6 +50,9 @@ export default async function DocumentosPage() {
           <>
             <ActionLink href="/admin/vencimientos" variant="secondary">
               <AlarmClock aria-hidden /> Vencimientos
+            </ActionLink>
+            <ActionLink href="/admin/documentos/leer" variant="secondary">
+              <ScanText aria-hidden /> Leer póliza / VTV con IA
             </ActionLink>
             <ActionLink href="/admin/documentos/nuevo">
               <Upload aria-hidden /> Cargar documento

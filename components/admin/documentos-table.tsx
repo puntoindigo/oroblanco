@@ -26,6 +26,8 @@ type Documento = {
   url: string | null;
   archivoUrl?: string | null;
   vencimiento: string | null;
+  emisor?: string | null;
+  numero?: string | null;
   empleado: { nombre: string; apellido: string | null } | null;
   vehiculo: { patente: string; modelo: string } | null;
 };
@@ -59,7 +61,14 @@ export default function DocumentosTable({ documentos }: { documentos: Documento[
               key={doc.id}
               className={rowCls(activeId === doc.id)}
             >
-              <td className="px-4 py-3 font-medium text-navy">{doc.nombre}</td>
+              <td className="px-4 py-3 font-medium text-navy">
+                {doc.nombre}
+                {(doc.emisor || doc.numero) && (
+                  <span className="block text-[11px] font-normal text-acero">
+                    {[doc.emisor, doc.numero && `N° ${doc.numero}`].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </td>
               <td className="px-4 py-3">
                 <Pill className={TIPO_COLOR[doc.tipo] ?? "bg-gray-100 text-gray-700"}>{labelTipo(doc.tipo)}</Pill>
               </td>

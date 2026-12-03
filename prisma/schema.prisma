@@ -257,6 +257,8 @@ model Documento {
   viajeId     String?
   viaje       Viaje?    @relation(fields: [viajeId], references: [id])
   notas       String?
+  emisor      String? // compañía/organismo que lo emite (p. ej. la aseguradora de una póliza)
+  numero      String? // número de póliza / certificado / recibo
   vencimiento DateTime? // para alertas de documentación (VTV, licencia, psicoaptitud, seguros…)
   createdAt   DateTime  @default(now())
 

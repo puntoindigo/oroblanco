@@ -17,6 +17,8 @@ function Semaforo({ g }: { g: GrupoVencimiento }) {
 }
 
 function linkCarga(g: GrupoVencimiento, tipo: string) {
+  // Los documentos de vehículos se cargan desde la ficha, que lee póliza/VTV/cédula con IA.
+  if (g.entidad !== "chofer") return `/admin/vehiculos/${g.id}/editar`;
   const qs = new URLSearchParams({ tipo, [g.entidad === "chofer" ? "empleadoId" : "vehiculoId"]: g.id });
   return `/admin/documentos/nuevo?${qs}`;
 }
@@ -70,7 +72,7 @@ function Seccion({ titulo, grupos, vacio }: { titulo: string; grupos: GrupoVenci
                   .join(" · ") || "todo al día"}
               </span>
               <Link
-                href={`/admin/documentos/nuevo?${g.entidad === "chofer" ? "empleadoId" : "vehiculoId"}=${g.id}`}
+                href={g.entidad === "chofer" ? `/admin/documentos/nuevo?empleadoId=${g.id}` : `/admin/vehiculos/${g.id}/editar`}
                 className="ml-auto text-xs text-navy-light hover:underline"
               >
                 + Documento
