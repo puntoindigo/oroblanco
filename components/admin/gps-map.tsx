@@ -118,6 +118,10 @@ export default function GpsMap({ viajeId }: { viajeId: string }) {
 
   const ultimaAt = data?.actual?.at ?? data?.recorrido.at(-1)?.timestamp ?? null;
   const link = data?.linkChofer ?? null;
+  // wa.me solo abre el WhatsApp de quien está usando el admin con el texto armado: no envía nada solo.
+  const textoWa = link
+    ? `Hola! Abrí este link para compartir tu ubicación y subir la foto del EIR de este viaje: ${link}`
+    : "";
 
   async function copiar() {
     if (!link) return;
@@ -130,54 +134,49 @@ export default function GpsMap({ viajeId }: { viajeId: string }) {
     }
   }
 
-  const textoWa = link
-    ? `Hola! Abrí este link para compartir tu ubicación y subir la foto del EIR de este viaje: ${link}`
-    : "";
-
   return (
     <div className="space-y-3">
       {link && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <input
             readOnly
             value={link}
+            aria-label="Link para el chofer"
             onFocus={(e) => e.currentTarget.select()}
-            className="flex-1 border border-gray-200 rounded px-3 py-2 text-xs text-[#0F1A2E] bg-gray-50 font-mono"
+            className="h-10 flex-1 rounded-lg border border-navy/10 bg-blanco px-3 font-mono text-xs text-navy"
           />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={copiar}
-              className="text-xs border border-gray-200 bg-white text-[#4A5568] px-3 py-2 rounded hover:bg-gray-50 transition-colors"
-            >
-              {copiado ? "¡Copiado!" : "Copiar"}
-            </button>
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(textoWa)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs bg-[#25D366] text-white font-semibold px-3 py-2 rounded hover:opacity-90 transition-opacity"
-            >
-              Enviar por WhatsApp
-            </a>
-          </div>
+          <button
+            type="button"
+            onClick={copiar}
+            className="h-10 rounded-lg border border-navy/12 bg-white px-4 text-xs font-medium text-navy-light transition-colors hover:bg-blanco"
+          >
+            {copiado ? "¡Copiado!" : "Copiar link"}
+          </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(textoWa)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center rounded-lg bg-[#25D366] px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            Abrir en WhatsApp
+          </a>
         </div>
       )}
 
-      {error && <p className="text-red-500 text-xs">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
 
       {data && !hayPosicion && (
-        <p className="text-sm text-[#4A5568] border border-dashed border-gray-200 rounded-lg p-6 text-center">
+        <p className="rounded-lg border border-dashed border-navy/15 p-6 text-center text-sm text-acero">
           El chofer todavía no compartió ubicación.
         </p>
       )}
-      {!data && !error && <p className="text-xs text-[#4A5568]">Cargando ubicación…</p>}
+      {!data && !error && <p className="text-xs text-acero">Cargando ubicación…</p>}
 
       {hayPosicion && (
         <>
-          <div ref={contRef} className="h-80 w-full rounded-lg border border-gray-100 relative z-0 isolate" />
+          <div ref={contRef} className="relative isolate z-0 h-72 w-full rounded-lg border border-navy/8 sm:h-80" />
           {ultimaAt && (
-            <p className="text-xs text-[#4A5568]">
+            <p className="text-xs text-acero">
               Última posición: {fechaAR(ultimaAt)} ({haceTexto(ultimaAt)}) · {data?.recorrido.length ?? 0} puntos
             </p>
           )}

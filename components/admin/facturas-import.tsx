@@ -2,6 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RecibidaConPropuestas } from "@/lib/facturas-recibidas";
+import { Check, RefreshCw, Upload } from "lucide-react";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { FormMessage, Input } from "@/components/ui/form";
+import { EmptyState, LoadingState } from "@/components/ui/empty-state";
+import { TableHead, TableShell, rowCls, tableCls, tbodyCls, tdCls } from "@/components/ui/table-shell";
+import { cn } from "@/lib/utils";
 
 const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 });
 const fechaCorta = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { timeZone: "UTC" });
@@ -100,25 +107,21 @@ export default function FacturasImport() {
   const lista = (recibidas ?? []).filter((f) => !soloPendientes || !f.gasto);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Emitidas desde ARCA */}
-      <section className="bg-white rounded-xl border border-gray-100 p-5">
-        <h2 className="font-semibold text-[#0F1A2E]">Facturas emitidas · sincronizar con ARCA</h2>
-        <p className="text-sm text-[#4A5568] mt-1">
+      <Panel>
+        <h2 className="font-heading text-base font-semibold text-navy">Facturas emitidas · sincronizar con ARCA</h2>
+        <p className="mt-1 text-sm text-acero">
           Trae las Facturas A y B del punto de venta configurado que estén en ARCA y falten acá. Solo consulta, no emite nada.
         </p>
-        <button
-          type="button"
-          onClick={sincronizar}
-          disabled={sync.cargando}
-          className="mt-3 bg-[#0F1A2E] text-white text-sm font-semibold px-4 py-2 rounded hover:bg-[#1E3A5F] disabled:opacity-60"
-        >
+        <ActionButton variant="dark" size="md" onClick={sincronizar} disabled={sync.cargando} className="mt-3 w-full sm:w-auto">
+          <RefreshCw aria-hidden className={sync.cargando ? "animate-spin" : undefined} />
           {sync.cargando ? "Consultando ARCA…" : "Sincronizar emitidas"}
-        </button>
-        {sync.error && <p className="mt-3 text-sm text-red-600">{sync.error}</p>}
+        </ActionButton>
+        {sync.error && <FormMessage className="mt-3">{sync.error}</FormMessage>}
         {sync.res && (
-          <div className="mt-3 text-sm text-[#0F1A2E] space-y-1">
-            <p className="text-xs text-[#4A5568]">
+          <div className="mt-3 space-y-2 rounded-lg border border-navy/8 bg-blanco p-3 text-sm text-navy">
+            <p className="text-xs text-acero">
               Ambiente {sync.res.ambiente} · PV {sync.res.puntoVenta}
             </p>
             {sync.res.tipos.map((t) => (
@@ -133,118 +136,111 @@ export default function FacturasImport() {
             ))}
           </div>
         )}
-      </section>
+      </Panel>
 
       {/* Recibidas desde CSV */}
-      <section className="bg-white rounded-xl border border-gray-100 p-5">
-        <h2 className="font-semibold text-[#0F1A2E]">Facturas recibidas · Mis Comprobantes</h2>
-        <p className="text-sm text-[#4A5568] mt-1">
+      <Panel>
+        <h2 className="font-heading text-base font-semibold text-navy">Facturas recibidas · Mis Comprobantes</h2>
+        <p className="mt-1 text-sm text-acero">
           En ARCA: Mis Comprobantes → Recibidos → elegí el período → Exportar CSV. Subí el .csv o el .zip tal cual (máx. 2 MB).
           Los comprobantes que ya estaban no se duplican.
         </p>
-        <form onSubmit={subir} className="mt-3 flex flex-col sm:flex-row gap-3 sm:items-center">
-          <input ref={fileRef} type="file" accept=".csv,.zip,text/csv,application/zip" required className="text-sm" />
-          <button
-            type="submit"
-            disabled={subiendo}
-            className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-5 py-2 rounded text-sm hover:bg-[#E8C96A] disabled:opacity-60"
-          >
+        <form onSubmit={subir} className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <Input ref={fileRef} type="file" accept=".csv,.zip,text/csv,application/zip" required aria-label="Archivo CSV o ZIP" />
+          </div>
+          <ActionButton type="submit" size="md" disabled={subiendo}>
+            <Upload aria-hidden />
             {subiendo ? "Importando…" : "Importar"}
-          </button>
+          </ActionButton>
         </form>
         {msg && (
-          <div className={`mt-3 text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}>
+          <FormMessage tone={msg.ok ? "success" : "error"} className="mt-3">
             {msg.texto}
             {msg.errores?.length ? (
-              <ul className="mt-1 text-xs text-amber-700 list-disc pl-5">
+              <ul className="mt-1 list-disc pl-5 text-xs text-amber-700">
                 {msg.errores.slice(0, 10).map((e, i) => <li key={i}>{e}</li>)}
               </ul>
             ) : null}
-          </div>
+          </FormMessage>
         )}
-      </section>
+      </Panel>
 
       {/* Conciliación */}
-      <section className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold text-[#0F1A2E]">Conciliación con gastos</h2>
-            <p className="text-sm text-[#4A5568]">Sugerencias por CUIT, monto ±1% y fecha ±7 días. Vinculá con un click.</p>
-          </div>
-          <label className="text-sm text-[#4A5568] flex items-center gap-2">
-            <input type="checkbox" checked={soloPendientes} onChange={(e) => setSoloPendientes(e.target.checked)} />
-            Solo sin conciliar
-          </label>
-        </div>
+      <section>
+        <PanelHeader
+          className="items-end"
+          title={<span className="font-heading text-base font-semibold normal-case tracking-normal text-navy">Conciliación con gastos</span>}
+          description="Sugerencias por CUIT, monto ±1% y fecha ±7 días. Vinculá con un click."
+          action={
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-acero">
+              <input type="checkbox" className="size-4 accent-oro" checked={soloPendientes} onChange={(e) => setSoloPendientes(e.target.checked)} />
+              Solo sin conciliar
+            </label>
+          }
+        />
         {recibidas === null ? (
-          <p className="px-5 pb-5 text-sm text-[#4A5568]">Cargando…</p>
+          <LoadingState rows={4} />
         ) : lista.length === 0 ? (
-          <p className="px-5 pb-5 text-sm text-[#4A5568]">No hay facturas recibidas {soloPendientes ? "sin conciliar" : ""}.</p>
+          <EmptyState title={`No hay facturas recibidas ${soloPendientes ? "sin conciliar" : ""}.`} />
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wider text-[#4A5568]">
-              <tr>
-                <th className="px-4 py-2">Fecha</th>
-                <th className="px-4 py-2">Comprobante</th>
-                <th className="px-4 py-2">Proveedor</th>
-                <th className="px-4 py-2 text-right">Total</th>
-                <th className="px-4 py-2">Gasto</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((f) => (
-                <tr key={f.id} className="border-t border-gray-100 align-top">
-                  <td className="px-4 py-3 whitespace-nowrap">{fechaCorta(f.fecha)}</td>
-                  <td className="px-4 py-3 whitespace-nowrap font-mono text-xs">
-                    {f.tipo} {f.puntoVenta}-{f.numero}
-                  </td>
-                  <td className="px-4 py-3">
-                    {f.razonSocial}
-                    <div className="text-xs text-[#4A5568] font-mono">{f.cuit}</div>
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">{pesos(f.total)}</td>
-                  <td className="px-4 py-3">
-                    {f.gasto ? (
-                      <div className="flex items-start gap-2">
-                        <span className="text-green-700">
-                          ✓ {f.gasto.descripcion} · {pesos(f.gasto.monto)} · {fechaCorta(f.gasto.fecha)}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={vinculando === f.id}
-                          onClick={() => vincular(f.id, null)}
-                          className="text-xs text-red-600 hover:underline disabled:opacity-50"
-                        >
-                          Desvincular
-                        </button>
-                      </div>
-                    ) : f.propuestas.length === 0 ? (
-                      <span className="text-xs text-gray-400">Sin sugerencias</span>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {f.propuestas.map((p) => (
-                          <li key={p.gastoId} className="flex items-start gap-2">
-                            <button
-                              type="button"
-                              disabled={vinculando === f.id}
-                              onClick={() => vincular(f.id, p.gastoId)}
-                              className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-2 py-1 rounded hover:bg-[#E8C96A] disabled:opacity-50 whitespace-nowrap"
-                            >
-                              Vincular
-                            </button>
-                            <span className="text-xs">
-                              {p.descripcion} · {pesos(p.monto)} · {fechaCorta(p.fecha)}
-                              <span className="block text-[#4A5568]">{p.motivo}</span>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TableShell>
+            <table className={tableCls}>
+              <TableHead
+                headers={[
+                  "Fecha",
+                  "Comprobante",
+                  "Proveedor",
+                  { label: "Total", className: "text-right" },
+                  "Gasto",
+                ]}
+              />
+              <tbody className={tbodyCls}>
+                {lista.map((f) => (
+                  <tr key={f.id} className={rowCls(false, "align-top")}>
+                    <td className={cn(tdCls, "align-top whitespace-nowrap text-xs text-acero")}>{fechaCorta(f.fecha)}</td>
+                    <td className={cn(tdCls, "align-top whitespace-nowrap font-mono text-xs text-navy")}>
+                      {f.tipo} {f.puntoVenta}-{f.numero}
+                    </td>
+                    <td className={cn(tdCls, "align-top text-navy")}>
+                      {f.razonSocial}
+                      <div className="font-mono text-xs text-acero">{f.cuit}</div>
+                    </td>
+                    <td className={cn(tdCls, "align-top whitespace-nowrap text-right tabular-nums")}>{pesos(f.total)}</td>
+                    <td className={cn(tdCls, "min-w-64 align-top")}>
+                      {f.gasto ? (
+                        <div className="flex items-start gap-2">
+                          <span className="flex items-start gap-1 text-green-700">
+                            <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                            {f.gasto.descripcion} · {pesos(f.gasto.monto)} · {fechaCorta(f.gasto.fecha)}
+                          </span>
+                          <ActionButton variant="danger" disabled={vinculando === f.id} onClick={() => vincular(f.id, null)}>
+                            Desvincular
+                          </ActionButton>
+                        </div>
+                      ) : f.propuestas.length === 0 ? (
+                        <span className="text-xs text-gray-400">Sin sugerencias</span>
+                      ) : (
+                        <ul className="space-y-2">
+                          {f.propuestas.map((p) => (
+                            <li key={p.gastoId} className="flex items-start gap-2">
+                              <ActionButton disabled={vinculando === f.id} onClick={() => vincular(f.id, p.gastoId)}>
+                                Vincular
+                              </ActionButton>
+                              <span className="text-xs text-navy">
+                                {p.descripcion} · {pesos(p.monto)} · {fechaCorta(p.fecha)}
+                                <span className="block text-acero">{p.motivo}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableShell>
         )}
       </section>
     </div>

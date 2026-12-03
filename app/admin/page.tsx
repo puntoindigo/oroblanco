@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import FacturacionChart from "@/components/admin/facturacion-chart";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
+import { alertasMantenimiento } from "@/lib/mantenimiento";
 import { calcularRentabilidad, desdePeriodo, resumenAlertas, tarjetasTablero, type TarjetaViaje } from "@/lib/rentabilidad";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
 import { ESTADO_VTO_LABEL, labelTipo, textoDias } from "@/lib/vencimientos";
@@ -106,11 +107,12 @@ function AlertaGrupo({
 }
 
 export default async function PanelControl() {
-  const [stats, vtos, rent, tarjetas] = await Promise.all([
+  const [stats, vtos, rent, tarjetas, mant] = await Promise.all([
     getStats(),
     resumenVencimientos().catch(() => null),
     calcularRentabilidad("mes"),
     tarjetasTablero(false),
+    alertasMantenimiento().catch(() => []),
   ]);
 
   const alertas = resumenAlertas(tarjetas);
@@ -296,6 +298,33 @@ export default async function PanelControl() {
                 </li>
               )}
             </ul>
+          )}
+          {mant.length > 0 && (
+            <div className="mt-3 border-t border-navy/5 pt-3">
+              <div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-acero">
+                <span>Mantenimiento de flota</span>
+                <Link href="/admin/mantenimiento" className="font-medium normal-case tracking-normal text-navy-light hover:underline">
+                  Ver
+                </Link>
+              </div>
+              <ul className="divide-y divide-navy/5">
+                {mant.slice(0, 4).map((m) => (
+                  <li key={m.mantenimientoId} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium text-navy">{m.patente}</div>
+                      <div className="truncate text-xs text-acero">
+                        {m.tipoLabel}
+                        {m.dias != null && ` · ${m.dias < 0 ? `vencido hace ${-m.dias} d` : `en ${m.dias} d`}`}
+                        {m.kmRestantes != null && ` · ${m.kmRestantes < 0 ? `pasado ${-m.kmRestantes} km` : `faltan ${m.kmRestantes} km`}`}
+                      </div>
+                    </div>
+                    <Pill tone={m.estado === "vencido" ? "danger" : "warning"}>
+                      {m.estado === "vencido" ? "Vencido" : "Próximo"}
+                    </Pill>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </Panel>
 

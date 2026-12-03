@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
+import { ActionButton } from "@/components/ui/action";
 
 export default function DeleteClienteButton({ id, viajeCount }: { id: string; viajeCount: number }) {
   const router = useRouter();
@@ -24,30 +26,28 @@ export default function DeleteClienteButton({ id, viajeCount }: { id: string; vi
 
   return (
     <>
-      <button
-        onClick={() => setConfirm(true)}
-        className="text-xs text-red-400 hover:text-red-600 transition-colors"
-      >
-        Eliminar cliente
-      </button>
+      <ActionButton variant="danger" onClick={() => setConfirm(true)}>
+        <Trash2 aria-hidden /> Eliminar cliente
+      </ActionButton>
 
       {confirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setConfirm(false)} />
-          <div className="relative bg-white rounded-xl shadow-xl p-6 max-w-xs w-full text-center">
-            <p className="font-bold text-[#0F1A2E] mb-2">¿Eliminar cliente?</p>
-            <p className="text-sm text-[#4A5568] mb-5">Esta acción no se puede deshacer.</p>
+          <div className="absolute inset-0 bg-navy/70" onClick={() => setConfirm(false)} />
+          <div role="dialog" aria-modal="true" className="relative w-full max-w-xs rounded-xl bg-white p-6 text-center shadow-xl">
+            <p className="mb-2 font-heading text-lg font-bold text-navy">¿Eliminar cliente?</p>
+            <p className="mb-5 text-sm text-acero">Esta acción no se puede deshacer.</p>
             <div className="flex gap-2">
-              <button onClick={() => setConfirm(false)} className="flex-1 border border-gray-200 py-2 rounded text-sm">
+              <ActionButton variant="secondary" size="md" onClick={() => setConfirm(false)} className="flex-1">
                 Cancelar
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton
+                size="md"
                 onClick={doDelete}
                 disabled={loading}
-                className="flex-1 bg-red-500 text-white py-2 rounded text-sm font-semibold disabled:opacity-50"
+                className="flex-1 bg-red-600 text-white hover:bg-red-700"
               >
                 {loading ? "..." : "Eliminar"}
-              </button>
+              </ActionButton>
             </div>
           </div>
         </div>

@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Panel } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { CheckField, Field, FormActions, FormMessage, FormSection, Input } from "@/components/ui/form";
 
 const CATEGORIAS = [
   "Conductor 1ra Categoría",
@@ -80,103 +83,56 @@ export default function EmpleadoForm({ empleadoId, initial }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-2xl space-y-5">
-      {/* Datos personales */}
-      <div className="bg-white rounded-xl border border-gray-100 p-5">
-        <h2 className="font-semibold text-[#0F1A2E] mb-4">Datos personales</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs text-[#4A5568] uppercase tracking-wider mb-1">Nombre *</label>
-            <input
-              type="text"
-              value={v.nombre}
-              onChange={(e) => set("nombre", e.target.value)}
-              placeholder="José"
-              required
-              className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-[#4A5568] uppercase tracking-wider mb-1">Apellido</label>
-            <input
-              type="text"
-              value={v.apellido}
-              onChange={(e) => set("apellido", e.target.value)}
-              placeholder="Torres"
-              className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-[#4A5568] uppercase tracking-wider mb-1">CUIL</label>
-            <input
-              type="text"
-              value={v.cuit}
-              onChange={(e) => set("cuit", e.target.value)}
-              placeholder="20-12345678-9"
-              className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C]"
-            />
-          </div>
-        </div>
-      </div>
+    <form onSubmit={handleSubmit} className="max-w-2xl">
+      <Panel>
+        <FormSection title="Datos personales">
+          <Field label="Nombre" required>
+            <Input type="text" value={v.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="José" required />
+          </Field>
+          <Field label="Apellido">
+            <Input type="text" value={v.apellido} onChange={(e) => set("apellido", e.target.value)} placeholder="Torres" />
+          </Field>
+          <Field label="CUIL">
+            <Input type="text" value={v.cuit} onChange={(e) => set("cuit", e.target.value)} placeholder="20-12345678-9" />
+          </Field>
+        </FormSection>
 
-      {/* Datos laborales */}
-      <div className="bg-white rounded-xl border border-gray-100 p-5">
-        <h2 className="font-semibold text-[#0F1A2E] mb-4">Datos laborales</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs text-[#4A5568] uppercase tracking-wider mb-1">Fecha de ingreso</label>
-            <input
-              type="date"
-              value={v.fechaIngreso}
-              onChange={(e) => set("fechaIngreso", e.target.value)}
-              className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-[#4A5568] uppercase tracking-wider mb-1">Categoría</label>
-            <input
+        <FormSection title="Datos laborales">
+          <Field label="Fecha de ingreso">
+            <Input type="date" value={v.fechaIngreso} onChange={(e) => set("fechaIngreso", e.target.value)} />
+          </Field>
+          <Field label="Categoría">
+            <Input
               type="text"
               list="categorias-list"
               value={v.categoria}
               onChange={(e) => set("categoria", e.target.value)}
               placeholder="Seleccioná o escribí"
-              className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C]"
             />
             <datalist id="categorias-list">
               {CATEGORIAS.map((c) => <option key={c} value={c} />)}
             </datalist>
-          </div>
-          <div className="flex items-center gap-3 pt-1">
-            <input
-              id="activo"
-              type="checkbox"
-              checked={v.activo}
-              onChange={(e) => set("activo", e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 text-[#C9A84C] focus:ring-[#C9A84C]"
-            />
-            <label htmlFor="activo" className="text-sm text-[#0F1A2E]">Empleado activo</label>
-          </div>
-        </div>
-      </div>
+          </Field>
+          <CheckField
+            id="activo"
+            label="Empleado activo"
+            checked={v.activo}
+            onChange={(e) => set("activo", e.target.checked)}
+            className="sm:col-span-2"
+          />
+        </FormSection>
 
-      {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <FormMessage className="mt-4">{error}</FormMessage>}
 
-      <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={loading || !v.nombre.trim()}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-50"
-        >
-          {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear empleado"}
-        </button>
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="border border-gray-200 text-[#4A5568] px-5 py-2.5 rounded text-sm hover:bg-gray-50"
-        >
-          Cancelar
-        </button>
-      </div>
+        <FormActions>
+          <ActionButton type="submit" size="md" disabled={loading || !v.nombre.trim()}>
+            {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear empleado"}
+          </ActionButton>
+          <ActionButton variant="secondary" size="md" onClick={() => router.back()}>
+            Cancelar
+          </ActionButton>
+        </FormActions>
+      </Panel>
     </form>
   );
 }

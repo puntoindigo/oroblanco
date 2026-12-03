@@ -11,6 +11,26 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = await req.json();
 
+  // Un viaje ya incluido en una liquidación no puede cambiar de chofer ni salir de los estados
+  // liquidables; si la liquidación está pagada tampoco puede cambiar el precio.
+  const actual = await prisma.viaje.findUnique({
+    where: { id },
+    select: { empleadoId: true, precio: true, liquidacion: { select: { estado: true } } },
+  });
+  if (actual?.liquidacion) {
+    const nuevoEmpleado = body.empleadoId !== undefined ? body.empleadoId || null : actual.empleadoId;
+    const nuevoPrecio = body.precio !== undefined ? (body.precio ? parseFloat(body.precio) : null) : actual.precio;
+    if (nuevoEmpleado !== actual.empleadoId) {
+      return NextResponse.json({ error: "El viaje está en una liquidación del chofer: borrá o rehacé la liquidación antes de cambiarlo." }, { status: 409 });
+    }
+    if (body.estado && !["EIR_RECIBIDO", "FACTURADO", "COBRADO"].includes(body.estado)) {
+      return NextResponse.json({ error: "El viaje está liquidado: no puede volver a un estado anterior." }, { status: 409 });
+    }
+    if (actual.liquidacion.estado === "pagada" && nuevoPrecio !== actual.precio) {
+      return NextResponse.json({ error: "La liquidación de este viaje ya está pagada: no se puede cambiar el precio." }, { status: 409 });
+    }
+  }
+
   const updated = await prisma.viaje.update({
     where: { id },
     data: {

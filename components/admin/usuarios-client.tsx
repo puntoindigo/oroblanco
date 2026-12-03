@@ -1,6 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { UserPlus, Users } from "lucide-react";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { Pill } from "@/components/ui/pill";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field, FormMessage, Input } from "@/components/ui/form";
 
 type AdminUser = { id: string; email: string; addedBy: string | null; createdAt: Date };
 
@@ -49,78 +55,62 @@ export default function UsuariosClient({
   }
 
   return (
-    <div className="max-w-xl space-y-6">
+    <div className="max-w-2xl space-y-5">
       {/* DB users */}
-      <div className="bg-white rounded-xl border border-gray-100">
-        <div className="px-4 py-3 border-b border-gray-50">
-          <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">
-            Usuarios con acceso
-          </p>
-        </div>
+      <Panel padded={false}>
+        <PanelHeader title="Usuarios con acceso" className="mb-0 border-b border-navy/5 px-4 py-3 sm:px-5" />
 
         {users.length === 0 ? (
-          <p className="p-4 text-sm text-[#4A5568] text-center">
-            Ninguno aún. Agregá una cuenta de Google abajo.
-          </p>
+          <EmptyState compact icon={Users} title="Ninguno aún" description="Agregá una cuenta de Google abajo." />
         ) : (
-          <ul className="divide-y divide-gray-50">
+          <ul className="divide-y divide-navy/5">
             {users.map((u) => (
-              <li key={u.id} className="flex items-center justify-between px-4 py-3">
-                <div>
-                  <p className="text-sm font-medium text-[#0F1A2E]">{u.email}</p>
+              <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-navy">{u.email}</p>
                   {u.addedBy && (
-                    <p className="text-xs text-[#4A5568]">
+                    <p className="truncate text-xs text-acero">
                       Agregado por {u.addedBy} · {new Date(u.createdAt).toLocaleDateString("es-AR")}
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
-                  {u.email === currentEmail && (
-                    <span className="text-xs bg-[#C9A84C]/10 text-[#8B6914] px-2 py-0.5 rounded-full">
-                      Vos
-                    </span>
-                  )}
-                  <button
+                <div className="flex shrink-0 items-center gap-2">
+                  {u.email === currentEmail && <Pill tone="oro">Vos</Pill>}
+                  <ActionButton
+                    variant="danger"
                     onClick={() => removeUser(u.id, u.email)}
                     disabled={u.email === currentEmail}
-                    className="text-xs text-red-400 hover:text-red-600 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     Quitar
-                  </button>
+                  </ActionButton>
                 </div>
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </Panel>
 
       {/* Add user */}
-      <div className="bg-white rounded-xl border border-gray-100 p-4">
-        <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider mb-3">
-          Agregar cuenta de Google
-        </p>
-        <div className="flex gap-2">
-          <input
-            type="email"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="nuevo@gmail.com"
-            onKeyDown={(e) => e.key === "Enter" && addUser()}
-            className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400"
-          />
-          <button
-            onClick={addUser}
-            disabled={adding || !newEmail.trim()}
-            className="bg-[#C9A84C] text-[#0F1A2E] font-semibold px-4 py-2 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-60"
-          >
-            {adding ? "Agregando..." : "Agregar"}
-          </button>
-        </div>
-        {error && <p className="mt-2 text-red-500 text-xs">{error}</p>}
-        <p className="mt-2 text-xs text-[#4A5568]">
-          El email tiene que ser una cuenta de Google (@gmail.com o Google Workspace).
-        </p>
-      </div>
+      <Panel>
+        <PanelHeader title="Agregar cuenta de Google" />
+        <Field hint="El email tiene que ser una cuenta de Google (@gmail.com o Google Workspace).">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="nuevo@gmail.com"
+              aria-label="Email de la cuenta de Google"
+              onKeyDown={(e) => e.key === "Enter" && addUser()}
+            />
+            <ActionButton size="md" onClick={addUser} disabled={adding || !newEmail.trim()}>
+              <UserPlus aria-hidden />
+              {adding ? "Agregando..." : "Agregar"}
+            </ActionButton>
+          </div>
+        </Field>
+        {error && <FormMessage className="mt-3">{error}</FormMessage>}
+      </Panel>
     </div>
   );
 }

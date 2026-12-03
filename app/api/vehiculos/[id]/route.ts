@@ -32,6 +32,16 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
   const { id } = await params;
-  await prisma.vehiculo.delete({ where: { id } });
+  try {
+    await prisma.vehiculo.delete({ where: { id } });
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2003") {
+      return NextResponse.json(
+        { error: "El camión tiene historial de mantenimiento: desactivalo en lugar de borrarlo." },
+        { status: 409 }
+      );
+    }
+    throw e;
+  }
   return NextResponse.json({ ok: true });
 }

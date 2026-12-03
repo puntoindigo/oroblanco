@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Contact,
   CreditCard,
+  FileSpreadsheet,
   FolderOpen,
   Landmark,
   LayoutDashboard,
@@ -19,6 +20,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  Wrench,
 } from "lucide-react";
 
 export type NavItem = {
@@ -51,6 +53,8 @@ export const ADMIN_NAV: NavSection[] = [
       { href: "/admin/empleados", label: "Empleados", icon: Users, key: "E" },
       { href: "/admin/documentos", label: "Documentos", icon: FolderOpen, key: "D" },
       { href: "/admin/vencimientos", label: "Vencimientos", icon: AlarmClock, key: "A" },
+      // Mantenimiento de la flota: la página (app/admin/mantenimiento) la construye otro trabajo en paralelo.
+      { href: "/admin/mantenimiento", label: "Mantenimiento", icon: Wrench, key: "M" },
     ],
   },
   {
@@ -65,6 +69,8 @@ export const ADMIN_NAV: NavSection[] = [
       { href: "/admin/facturas", label: "Facturas", icon: Receipt, key: "F" },
       { href: "/admin/pagos", label: "Pagos / Cheques", icon: CreditCard, key: "P" },
       { href: "/admin/gastos", label: "Gastos", icon: Wallet, key: "G" },
+      // Liquidaciones: la página (app/admin/liquidaciones) la construye otro trabajo en paralelo.
+      { href: "/admin/liquidaciones", label: "Liquidaciones", icon: FileSpreadsheet, key: "L" },
     ],
   },
   {

@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { ARMADORES, PROVINCIAS, TIPOS_CARGA, TIPOS_CONTENEDOR } from "@/lib/constants";
 import ClienteCombobox from "@/components/admin/cliente-combobox";
 import AsignacionViaje from "@/components/admin/asignacion-viaje";
+import Link from "next/link";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { Pill } from "@/components/ui/pill";
+import { Field, FormActions, FormMessage, FormSection, Input, Select, Textarea } from "@/components/ui/form";
 
 type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string };
 type FacturaItem = { id: string; tipo: string; puntoVenta: string; numero: string; total: number; viajeId: string | null };
@@ -174,217 +179,213 @@ export default function ViajeForm({
   const totalFacturado = vinculadas.reduce((s, f) => s + f.total, 0);
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-100 p-6 max-w-2xl">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div className="max-w-3xl space-y-5">
+      <form onSubmit={handleSubmit}>
+        <Panel>
+          <FormSection title="Viaje" description="Estado, fecha y cliente.">
+            <SelectField label="Estado" name="estado" defaultValue={viaje?.estado ?? "PENDIENTE"} options={ESTADOS} />
 
-          <SelectField label="Estado" name="estado" defaultValue={viaje?.estado ?? "PENDIENTE"} options={ESTADOS} />
+            {/* Fecha en formato es-AR */}
+            <Field label="Fecha del viaje">
+              <Input
+                type="text"
+                inputMode="numeric"
+                placeholder="DD/MM/AAAA"
+                value={fechaStr}
+                onChange={(e) => setFechaStr(e.target.value)}
+                maxLength={10}
+              />
+            </Field>
 
-          {/* Fecha en formato es-AR */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Fecha del viaje</label>
-            <input
-              type="text"
-              placeholder="DD/MM/AAAA"
-              value={fechaStr}
-              onChange={(e) => setFechaStr(e.target.value)}
-              maxLength={10}
-              className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400"
+            {/* Cliente */}
+            <Field
+              span="full"
+              label={
+                <>
+                  Cliente <span className="text-oro">*</span>
+                  {clienteId && (
+                    <Link href={`/admin/clientes/${clienteId}`} className="ml-2 font-normal normal-case tracking-normal text-navy-light hover:underline">
+                      ver perfil →
+                    </Link>
+                  )}
+                </>
+              }
+            >
+              <ClienteCombobox
+                value={clienteId}
+                clienteNombre={clienteNombre ?? undefined}
+                onChange={(id, c) => {
+                  setClienteId(id);
+                  setClienteNombre(id && c ? (c.empresa?.trim() || c.nombre) : null);
+                }}
+              />
+            </Field>
+          </FormSection>
+
+          <FormSection title="Ruta y carga">
+            <ProvinciasSelect label="Origen" name="origen" required defaultValue={viaje?.origen ?? ""} />
+            <ProvinciasSelect label="Destino" name="destino" required defaultValue={viaje?.destino ?? ""} />
+
+            <SelectField
+              label="Tipo de carga"
+              name="tipoCarga"
+              required
+              defaultValue={viaje?.tipoCarga ?? "Carga General"}
+              options={TIPOS_CARGA.map((t) => ({ value: t, label: t }))}
             />
-          </div>
 
-          {/* Cliente */}
-          <div className="sm:col-span-2 flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">
-              Cliente *{" "}
-              {clienteId && (
-                <a href={`/admin/clientes/${clienteId}`} className="normal-case font-normal text-[#1E3A5F] hover:underline ml-1">
-                  ver perfil →
-                </a>
-              )}
-            </label>
-            <ClienteCombobox
-              value={clienteId}
-              clienteNombre={clienteNombre ?? undefined}
-              onChange={(id, c) => {
-                setClienteId(id);
-                setClienteNombre(id && c ? (c.empresa?.trim() || c.nombre) : null);
-              }}
+            <TextField label="Nro. remito" name="nroRemito" placeholder="R-0001-00000123" defaultValue={viaje?.nroRemito ?? ""} />
+            <TextField label="Peso VGM (tn)" name="pesoVgm" type="number" placeholder="Ej: 22.5" defaultValue={viaje?.pesoVgm?.toString() ?? ""} />
+            <TextField label="Tara (tn)" name="tara" type="number" placeholder="Ej: 7.0" defaultValue={viaje?.tara?.toString() ?? ""} />
+
+            {/* Precio con formato pesos es-AR */}
+            <Field label="Precio (ARS)">
+              <div className="relative">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-acero/70">$</span>
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej: 450.000"
+                  value={precioStr}
+                  onChange={(e) => setPrecioStr(e.target.value)}
+                  onBlur={() => {
+                    const n = parseFloat(parsePesos(precioStr));
+                    if (!isNaN(n)) setPrecioStr(formatPesos(n));
+                  }}
+                  className="pl-7 tabular-nums"
+                />
+              </div>
+            </Field>
+          </FormSection>
+
+          <FormSection title="Asignación" description="Vehículo y chofer. Avisa si tienen documentación vencida.">
+            <AsignacionViaje
+              vehiculos={vehiculos}
+              vehiculoIdInicial={viaje?.vehiculoId ?? null}
+              empleadoIdInicial={viaje?.empleadoId ?? null}
             />
-          </div>
-
-          <ProvinciasSelect label="Origen *" name="origen" required defaultValue={viaje?.origen ?? ""} />
-          <ProvinciasSelect label="Destino *" name="destino" required defaultValue={viaje?.destino ?? ""} />
-
-          <SelectField
-            label="Tipo de carga *"
-            name="tipoCarga"
-            required
-            defaultValue={viaje?.tipoCarga ?? "Carga General"}
-            options={TIPOS_CARGA.map((t) => ({ value: t, label: t }))}
-          />
-
-          <Field label="Peso VGM (tn)" name="pesoVgm" type="number" placeholder="Ej: 22.5" defaultValue={viaje?.pesoVgm?.toString() ?? ""} />
-          <Field label="Tara (tn)" name="tara" type="number" placeholder="Ej: 7.0" defaultValue={viaje?.tara?.toString() ?? ""} />
-
-          {/* Precio con formato pesos es-AR */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Precio (ARS)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="Ej: 450.000"
-              value={precioStr}
-              onChange={(e) => setPrecioStr(e.target.value)}
-              onBlur={() => {
-                const n = parseFloat(parsePesos(precioStr));
-                if (!isNaN(n)) setPrecioStr(formatPesos(n));
-              }}
-              className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400"
-            />
-          </div>
-
-          <Field label="Nro. remito" name="nroRemito" placeholder="R-0001-00000123" defaultValue={viaje?.nroRemito ?? ""} />
-
-          <AsignacionViaje
-            vehiculos={vehiculos}
-            vehiculoIdInicial={viaje?.vehiculoId ?? null}
-            empleadoIdInicial={viaje?.empleadoId ?? null}
-          />
+          </FormSection>
 
           {/* Contenedor / puerto */}
-          <div className="sm:col-span-2 pt-2 border-t border-gray-50">
-            <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">Contenedor / puerto</p>
-          </div>
-          <Field label="Nro. contenedor" name="contenedorNum" placeholder="MSKU1234567" defaultValue={viaje?.contenedorNum ?? ""} />
-          <Field label="Tipo contenedor" name="tipoContenedor" placeholder="40HC" list="tipos-contenedor" defaultValue={viaje?.tipoContenedor ?? ""} />
-          <Field label="Booking" name="booking" defaultValue={viaje?.booking ?? ""} />
-          <Field label="Armador" name="armador" placeholder="MAERSK" list="armadores" defaultValue={viaje?.armador ?? ""} />
-          <Field label="Buque" name="buque" placeholder="MSC RUTH F" defaultValue={viaje?.buque ?? ""} />
-          <Field label="Viaje (voyage)" name="voyageNum" placeholder="LP649R" defaultValue={viaje?.voyageNum ?? ""} />
-          <datalist id="tipos-contenedor">
-            {TIPOS_CONTENEDOR.map((t) => <option key={t} value={t} />)}
-          </datalist>
-          <datalist id="armadores">
-            {ARMADORES.map((a) => <option key={a} value={a} />)}
-          </datalist>
+          <FormSection title="Contenedor / puerto">
+            <TextField label="Nro. contenedor" name="contenedorNum" placeholder="MSKU1234567" defaultValue={viaje?.contenedorNum ?? ""} />
+            <TextField label="Tipo contenedor" name="tipoContenedor" placeholder="40HC" list="tipos-contenedor" defaultValue={viaje?.tipoContenedor ?? ""} />
+            <TextField label="Booking" name="booking" defaultValue={viaje?.booking ?? ""} />
+            <TextField label="Armador" name="armador" placeholder="MAERSK" list="armadores" defaultValue={viaje?.armador ?? ""} />
+            <TextField label="Buque" name="buque" placeholder="MSC RUTH F" defaultValue={viaje?.buque ?? ""} />
+            <TextField label="Viaje (voyage)" name="voyageNum" placeholder="LP649R" defaultValue={viaje?.voyageNum ?? ""} />
+            <datalist id="tipos-contenedor">
+              {TIPOS_CONTENEDOR.map((t) => <option key={t} value={t} />)}
+            </datalist>
+            <datalist id="armadores">
+              {ARMADORES.map((a) => <option key={a} value={a} />)}
+            </datalist>
+          </FormSection>
 
           {/* Notas */}
-          <div className="sm:col-span-2 flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Notas internas</label>
-            <textarea
-              name="notas"
-              rows={3}
-              defaultValue={viaje?.notas ?? ""}
-              placeholder="Observaciones, instrucciones especiales..."
-              className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors resize-none text-[#0F1A2E] placeholder:text-gray-400"
-            />
-          </div>
-        </div>
+          <FormSection title="Notas" columns={1}>
+            <Field label="Notas internas">
+              <Textarea
+                name="notas"
+                rows={3}
+                defaultValue={viaje?.notas ?? ""}
+                placeholder="Observaciones, instrucciones especiales..."
+              />
+            </Field>
+          </FormSection>
 
-        {error && <p className="mt-4 text-red-500 text-xs">{error}</p>}
+          {error && <FormMessage className="mt-4">{error}</FormMessage>}
 
-        <div className="mt-6 flex gap-3">
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-60"
-          >
-            {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Registrar viaje"}
-          </button>
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="border border-gray-200 text-[#4A5568] px-5 py-2.5 rounded text-sm hover:bg-gray-50 transition-colors"
-          >
-            Cancelar
-          </button>
-        </div>
+          <FormActions>
+            <ActionButton type="submit" size="md" disabled={loading}>
+              {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Registrar viaje"}
+            </ActionButton>
+            <ActionButton variant="secondary" size="md" onClick={() => router.back()}>
+              Cancelar
+            </ActionButton>
+          </FormActions>
+        </Panel>
       </form>
 
       {/* Facturas — solo en modo edición */}
       {isEdit && (
-        <div className="bg-white rounded-xl border border-gray-100 p-5 max-w-2xl">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">Facturas vinculadas</p>
-            {totalFacturado > 0 && (
-              <span className="text-xs font-semibold text-[#1E3A5F]">
-                Total: ${totalFacturado.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
-              </span>
-            )}
-          </div>
+        <Panel>
+          <PanelHeader
+            title="Facturas vinculadas"
+            action={
+              totalFacturado > 0 ? (
+                <span className="text-xs font-semibold tabular-nums text-navy-light">
+                  Total: ${totalFacturado.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
+                </span>
+              ) : undefined
+            }
+          />
 
           {/* Vinculadas */}
           {vinculadas.length > 0 ? (
-            <ul className="divide-y divide-gray-50 mb-4">
+            <ul className="mb-4 divide-y divide-navy/5">
               {vinculadas.map((f) => (
-                <li key={f.id} className="flex items-center justify-between py-2">
-                  <div>
-                    <span className="text-xs font-semibold text-[#0F1A2E]">{f.tipo}</span>
-                    <span className="text-xs text-[#4A5568] ml-2 font-mono">{f.puntoVenta}-{f.numero}</span>
+                <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <Pill tone="navy">{f.tipo}</Pill>
+                    <span className="font-mono text-xs text-acero">{f.puntoVenta}-{f.numero}</span>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm font-semibold text-[#0F1A2E]">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold tabular-nums text-navy">
                       ${f.total.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
                     </span>
-                    <button onClick={() => unlinkFactura(f.id)} className="text-xs text-red-400 hover:text-red-600">
+                    <ActionButton variant="danger" onClick={() => unlinkFactura(f.id)}>
                       Desvincular
-                    </button>
+                    </ActionButton>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-[#4A5568] mb-4">Sin facturas vinculadas.</p>
+            <p className="mb-4 text-sm text-acero">Sin facturas vinculadas.</p>
           )}
 
           {/* Vincular nueva */}
           {disponibles.length > 0 ? (
-            <div className="flex gap-2 items-center border-t border-gray-50 pt-3">
-              <select
-                value={linkingId}
-                onChange={(e) => setLinkingId(e.target.value)}
-                className="flex-1 text-xs border border-gray-200 rounded px-2.5 py-2 focus:outline-none focus:border-[#C9A84C] text-[#0F1A2E]"
-              >
-                <option value="">— Elegir factura para vincular —</option>
-                {disponibles.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.tipo} {f.puntoVenta}-{f.numero} · ${f.total.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={linkFactura}
-                disabled={!linkingId || linking}
-                className="text-xs bg-[#1E3A5F] text-white font-semibold px-3 py-2 rounded hover:bg-[#0F1A2E] transition-colors disabled:opacity-50"
-              >
+            <div className="flex flex-col gap-2 border-t border-navy/6 pt-4 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <Select value={linkingId} onChange={(e) => setLinkingId(e.target.value)} aria-label="Factura para vincular">
+                  <option value="">— Elegir factura para vincular —</option>
+                  {disponibles.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.tipo} {f.puntoVenta}-{f.numero} · ${f.total.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <ActionButton variant="dark" size="md" onClick={linkFactura} disabled={!linkingId || linking}>
                 {linking ? "..." : "Vincular"}
-              </button>
+              </ActionButton>
             </div>
           ) : (
-            <p className="text-xs text-[#4A5568] border-t border-gray-50 pt-3">
+            <p className="border-t border-navy/6 pt-4 text-sm text-acero">
               No hay facturas sin viaje disponibles.{" "}
-              <a href="/admin/facturas" className="text-[#1E3A5F] hover:underline">Importar facturas →</a>
+              <Link href="/admin/facturas" className="font-medium text-navy-light hover:underline">Importar facturas →</Link>
             </p>
           )}
-        </div>
+        </Panel>
       )}
     </div>
   );
 }
 
-function Field({ label, name, required, placeholder, type = "text", defaultValue, list }: {
+function TextField({ label, name, required, placeholder, type = "text", defaultValue, list }: {
   label: string; name: string; required?: boolean;
   placeholder?: string; type?: string; defaultValue?: string; list?: string;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">{label}</label>
-      <input
+    <Field label={label} required={required}>
+      <Input
         name={name} type={type} required={required} placeholder={placeholder} defaultValue={defaultValue} list={list}
-        className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400"
+        inputMode={type === "number" ? "decimal" : undefined}
+        step={type === "number" ? "any" : undefined}
       />
-    </div>
+    </Field>
   );
 }
 
@@ -392,12 +393,8 @@ function ProvinciasSelect({ label, name, required, defaultValue }: {
   label: string; name: string; required?: boolean; defaultValue: string;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">{label}</label>
-      <select
-        name={name} required={required} defaultValue={defaultValue}
-        className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E]"
-      >
+    <Field label={label} required={required}>
+      <Select name={name} required={required} defaultValue={defaultValue}>
         <option value="" disabled>Seleccioná provincia</option>
         {PROVINCIAS.map((p) =>
           p.startsWith("—") ? (
@@ -406,8 +403,8 @@ function ProvinciasSelect({ label, name, required, defaultValue }: {
             <option key={p} value={p}>{p}</option>
           )
         )}
-      </select>
-    </div>
+      </Select>
+    </Field>
   );
 }
 
@@ -416,16 +413,12 @@ function SelectField({ label, name, required, defaultValue, options }: {
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">{label}</label>
-      <select
-        name={name} required={required} defaultValue={defaultValue}
-        className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E]"
-      >
+    <Field label={label} required={required}>
+      <Select name={name} required={required} defaultValue={defaultValue}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
-      </select>
-    </div>
+      </Select>
+    </Field>
   );
 }

@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TIPOS_VEHICULO } from "@/lib/constants";
+import { Panel } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { CheckField, Field, FormActions, FormMessage, FormSection, Input, Select } from "@/components/ui/form";
 
 type VehiculoFormData = {
   id?: string;
@@ -59,118 +62,89 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <section className="bg-white rounded-xl border border-gray-100 p-5">
-        <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider mb-4">Datos del vehículo</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Patente *</label>
-            <input
+    <form onSubmit={handleSubmit} className="max-w-2xl">
+      <Panel>
+        <FormSection title="Datos del vehículo">
+          <Field label="Patente" required>
+            <Input
               value={form.patente}
               onChange={(e) => setForm({ ...form, patente: e.target.value.toUpperCase() })}
               required placeholder="ABC123"
-              className={iCls}
+              className="font-mono uppercase"
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Tipo</label>
-            <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })} className={iCls}>
+          </Field>
+          <Field label="Tipo">
+            <Select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
               {TIPOS_VEHICULO.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Marca *</label>
-            <input
+            </Select>
+          </Field>
+          <Field label="Marca" required>
+            <Input
               value={form.marca}
               onChange={(e) => setForm({ ...form, marca: e.target.value })}
               required placeholder="Mercedes-Benz"
-              className={iCls}
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Modelo *</label>
-            <input
+          </Field>
+          <Field label="Modelo" required>
+            <Input
               value={form.modelo}
               onChange={(e) => setForm({ ...form, modelo: e.target.value })}
               required placeholder="Atego 1726"
-              className={iCls}
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Año</label>
-            <input
+          </Field>
+          <Field label="Año">
+            <Input
               value={form.anio}
               onChange={(e) => setForm({ ...form, anio: e.target.value })}
-              type="number" placeholder="2020" min={1980} max={2030}
-              className={iCls}
+              type="number" inputMode="numeric" placeholder="2020" min={1980} max={2030}
             />
-          </div>
+          </Field>
           {isEdit && (
-            <div className="flex items-center gap-3 pt-4">
-              <input
-                id="activo"
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
-                className="accent-[#C9A84C] w-4 h-4"
-              />
-              <label htmlFor="activo" className="text-sm text-[#0F1A2E]">Vehículo activo</label>
-            </div>
+            <CheckField
+              id="activo"
+              label="Vehículo activo"
+              checked={form.activo}
+              onChange={(e) => setForm({ ...form, activo: e.target.checked })}
+              className="self-end"
+            />
           )}
-        </div>
-      </section>
+        </FormSection>
 
-      <section className="bg-white rounded-xl border border-gray-100 p-5">
-        <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider mb-4">Seguro y datos técnicos</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Compañía de seguro</label>
-            <input
+        <FormSection title="Seguro y datos técnicos">
+          <Field label="Compañía de seguro">
+            <Input
               value={form.ciaSeguro}
               onChange={(e) => setForm({ ...form, ciaSeguro: e.target.value })}
               placeholder="Federación Patronal"
-              className={iCls}
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Nro. motor</label>
-            <input
+          </Field>
+          <Field label="Nro. motor">
+            <Input
               value={form.motor}
               onChange={(e) => setForm({ ...form, motor: e.target.value })}
               placeholder="Motor..."
-              className={iCls}
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#4A5568] mb-1">Nro. chasis</label>
-            <input
+          </Field>
+          <Field label="Nro. chasis">
+            <Input
               value={form.chasis}
               onChange={(e) => setForm({ ...form, chasis: e.target.value })}
               placeholder="Chasis..."
-              className={iCls}
             />
-          </div>
-        </div>
-      </section>
+          </Field>
+        </FormSection>
 
-      {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <FormMessage className="mt-4">{error}</FormMessage>}
 
-      <div className="flex gap-3">
-        <button
-          type="submit" disabled={saving}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-60"
-        >
-          {saving ? "Guardando..." : isEdit ? "Guardar cambios" : "Agregar vehículo"}
-        </button>
-        <button
-          type="button" onClick={() => router.back()}
-          className="border border-gray-200 text-[#4A5568] px-6 py-2.5 rounded text-sm hover:bg-gray-50 transition-colors"
-        >
-          Cancelar
-        </button>
-      </div>
+        <FormActions>
+          <ActionButton type="submit" size="md" disabled={saving}>
+            {saving ? "Guardando..." : isEdit ? "Guardar cambios" : "Agregar vehículo"}
+          </ActionButton>
+          <ActionButton variant="secondary" size="md" onClick={() => router.back()}>
+            Cancelar
+          </ActionButton>
+        </FormActions>
+      </Panel>
     </form>
   );
 }
-
-const iCls = "border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400 w-full";

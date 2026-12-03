@@ -1,5 +1,6 @@
 import PesadaUpload from "@/components/admin/pesada-upload";
 import { viajesParaEir } from "../../eirs/viajes-opts";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +10,9 @@ export default async function NuevaPesadaPage({ searchParams }: { searchParams: 
   const viajeIdInicial = viajeId && viajes.some((v) => v.id === viajeId) ? viajeId : undefined;
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Cargar tickets de pesada</h1>
-        <p className="text-[#4A5568] text-sm mt-1">Subí una foto o un lote: los datos se leen automáticamente con IA.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Cargar tickets de pesada" description="Subí una foto o un lote: los datos se leen automáticamente con IA." />
       <PesadaUpload viajes={viajes} viajeIdInicial={viajeIdInicial} />
-    </div>
+    </PageContainer>
   );
 }

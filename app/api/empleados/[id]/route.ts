@@ -25,6 +25,16 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { id } = await params;
-  await prisma.empleado.delete({ where: { id } });
+  try {
+    await prisma.empleado.delete({ where: { id } });
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2003") {
+      return NextResponse.json(
+        { error: "El empleado tiene liquidaciones registradas: desactivalo en lugar de borrarlo." },
+        { status: 409 }
+      );
+    }
+    throw e;
+  }
   return NextResponse.json({ ok: true });
 }

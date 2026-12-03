@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CheckCircle2, FileText } from "lucide-react";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { Pill } from "@/components/ui/pill";
+import { FormMessage } from "@/components/ui/form";
 
 type Vista = {
   receptor: { razonSocial: string; condicion: string; docTipo: number; docNro: string };
@@ -70,92 +75,98 @@ export default function FacturarViaje({ viajeId }: { viajeId: string }) {
     void pedir(true, repetida);
   }
 
+  const fila = (label: string, valor: React.ReactNode, fuerte = false) => (
+    <div className="flex items-baseline justify-between gap-4 py-2 sm:grid sm:grid-cols-[9rem_1fr]">
+      <dt className="text-xs text-acero">{label}</dt>
+      <dd className={`text-right text-sm sm:text-left ${fuerte ? "font-semibold text-navy" : "text-navy"}`}>{valor}</dd>
+    </div>
+  );
+
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-5 max-w-2xl">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">Factura electrónica (ARCA)</p>
-        {!vista && (
-          <button
-            onClick={() => pedir(false)}
-            disabled={cargando}
-            className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-4 py-2 rounded hover:bg-[#E8C96A] transition-colors disabled:opacity-50"
-          >
-            {cargando ? "Preparando…" : "Facturar viaje"}
-          </button>
-        )}
-      </div>
+    <Panel>
+      <PanelHeader
+        title="Factura electrónica (ARCA)"
+        className="mb-0"
+        action={
+          !vista ? (
+            <ActionButton onClick={() => pedir(false)} disabled={cargando}>
+              <FileText aria-hidden />
+              {cargando ? "Preparando…" : "Facturar viaje"}
+            </ActionButton>
+          ) : undefined
+        }
+      />
 
       {resultado && (
-        <p className="mt-3 text-sm text-green-700">
-          ✓ Emitida {resultado.tipo} {resultado.puntoVenta}-{resultado.numero} · CAE {resultado.cae}
-        </p>
+        <FormMessage tone="success" className="mt-3 flex items-center gap-2">
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+          Emitida {resultado.tipo} {resultado.puntoVenta}-{resultado.numero} · CAE {resultado.cae}
+        </FormMessage>
       )}
 
       {vista && (
-        <div className="mt-4 text-sm space-y-3">
+        <div className="mt-4 space-y-3 text-sm">
           {vista.ambiente === "produccion" ? (
-            <p className="text-xs font-semibold text-red-700 bg-red-50 rounded px-3 py-2">
+            <FormMessage tone="error" className="font-semibold">
               PRODUCCIÓN: la factura es real y tiene validez fiscal.
-            </p>
+            </FormMessage>
           ) : (
-            <p className="text-xs text-amber-800 bg-amber-50 rounded px-3 py-2">
+            <FormMessage tone="warning">
               Homologación: comprobante de prueba, sin validez fiscal.
-            </p>
+            </FormMessage>
           )}
           {vista.yaFacturado.length > 0 && (
             <p className="text-xs text-amber-800">
               Ya facturado: {vista.yaFacturado.map((f) => `${f.tipo} ${f.puntoVenta}-${f.numero}`).join(", ")}
             </p>
           )}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-            <span className="text-[#4A5568]">Comprobante</span>
-            <span className="font-semibold text-[#0F1A2E]">
-              {vista.comprobante.tipo} · PV {vista.puntoVenta}
-            </span>
-            <span className="text-[#4A5568]">Cliente</span>
-            <span className="text-[#0F1A2E]">{vista.receptor.razonSocial}</span>
-            <span className="text-[#4A5568]">Documento</span>
-            <span className="text-[#0F1A2E]">
-              {vista.receptor.docTipo === 80 ? `CUIT ${vista.receptor.docNro}` : "Consumidor final"} ·{" "}
-              {CONDICION[vista.receptor.condicion]}
-            </span>
-            <span className="text-[#4A5568]">Servicio</span>
-            <span className="text-[#0F1A2E]">
-              {f8(vista.fechas.servDesde)} al {f8(vista.fechas.servHasta)} · vto. pago {f8(vista.fechas.vtoPago)}
-            </span>
-            <span className="text-[#4A5568]">Neto</span>
-            <span className="text-[#0F1A2E]">{pesos(vista.importes.neto)}</span>
-            <span className="text-[#4A5568]">IVA 21%</span>
-            <span className="text-[#0F1A2E]">{pesos(vista.importes.iva)}</span>
-            <span className="text-[#4A5568]">Total</span>
-            <span className="font-semibold text-[#0F1A2E]">{pesos(vista.importes.total)}</span>
-          </div>
+          <dl className="divide-y divide-navy/5 rounded-lg border border-navy/8 px-3">
+            {fila(
+              "Comprobante",
+              <span className="inline-flex items-center gap-2">
+                <Pill tone="navy">{vista.comprobante.tipo}</Pill> PV {vista.puntoVenta}
+              </span>,
+              true
+            )}
+            {fila("Cliente", vista.receptor.razonSocial)}
+            {fila(
+              "Documento",
+              <>
+                {vista.receptor.docTipo === 80 ? `CUIT ${vista.receptor.docNro}` : "Consumidor final"} ·{" "}
+                {CONDICION[vista.receptor.condicion]}
+              </>
+            )}
+            {fila(
+              "Servicio",
+              <>
+                {f8(vista.fechas.servDesde)} al {f8(vista.fechas.servHasta)} · vto. pago {f8(vista.fechas.vtoPago)}
+              </>
+            )}
+            {fila("Neto", <span className="tabular-nums">{pesos(vista.importes.neto)}</span>)}
+            {fila("IVA 21%", <span className="tabular-nums">{pesos(vista.importes.iva)}</span>)}
+            {fila("Total", <span className="tabular-nums">{pesos(vista.importes.total)}</span>, true)}
+          </dl>
           {vista.errores.length > 0 && (
-            <ul className="text-xs text-red-600 list-disc pl-5">
-              {vista.errores.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
+            <FormMessage>
+              <ul className="list-disc pl-5 text-xs">
+                {vista.errores.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            </FormMessage>
           )}
-          <div className="flex gap-2">
-            <button
-              onClick={confirmar}
-              disabled={cargando || vista.errores.length > 0}
-              className="text-xs bg-[#1E3A5F] text-white font-semibold px-4 py-2 rounded hover:bg-[#0F1A2E] transition-colors disabled:opacity-50"
-            >
-              {cargando ? "Emitiendo…" : "Confirmar y emitir"}
-            </button>
-            <button
-              onClick={() => setVista(null)}
-              className="text-xs border border-gray-200 text-[#4A5568] px-4 py-2 rounded hover:bg-gray-50"
-            >
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <ActionButton variant="secondary" size="md" onClick={() => setVista(null)}>
               Cancelar
-            </button>
+            </ActionButton>
+            <ActionButton variant="dark" size="md" onClick={confirmar} disabled={cargando || vista.errores.length > 0}>
+              {cargando ? "Emitiendo…" : "Confirmar y emitir"}
+            </ActionButton>
           </div>
         </div>
       )}
 
-      {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-    </div>
+      {error && <FormMessage className="mt-3">{error}</FormMessage>}
+    </Panel>
   );
 }

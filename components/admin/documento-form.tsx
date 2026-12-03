@@ -3,15 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TIPOS_DOCUMENTO } from "@/lib/vencimientos";
+import { Panel } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { Field, FormActions, FormMessage, FormSection, Input, Select, Textarea } from "@/components/ui/form";
 
 type Opt = { id: string; label: string };
 
 const MAX_ARCHIVO = 4 * 1024 * 1024;
 const TIPOS_ARCHIVO = ["application/pdf", "image/jpeg", "image/png"];
-
-const inputCls =
-  "border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400";
-const labelCls = "text-[#4A5568] text-xs font-medium uppercase tracking-wider";
 
 export default function DocumentoForm({
   empleados,
@@ -79,79 +78,69 @@ export default function DocumentoForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-xl border border-gray-100 p-6 max-w-2xl">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Tipo *</label>
-          <select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} className={inputCls}>
-            {Object.entries(TIPOS_DOCUMENTO).map(([k, t]) => (
-              <option key={k} value={k}>{t.label}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Nombre *</label>
-          <input name="nombre" required defaultValue={def?.label ?? ""} key={tipo} className={inputCls} />
-        </div>
+    <form onSubmit={onSubmit} className="max-w-2xl">
+      <Panel>
+        <FormSection title="Documento" description="Tipo, a quién corresponde y vigencia.">
+          <Field label="Tipo" required>
+            <Select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {Object.entries(TIPOS_DOCUMENTO).map(([k, t]) => (
+                <option key={k} value={k}>{t.label}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Nombre" required>
+            <Input name="nombre" required defaultValue={def?.label ?? ""} key={tipo} />
+          </Field>
 
-        {muestraChofer && (
-          <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>Chofer</label>
-            <select name="empleadoId" defaultValue={inicial.empleadoId ?? ""} className={inputCls}>
-              <option value="">— Ninguno —</option>
-              {empleados.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-            </select>
-          </div>
-        )}
-        {muestraVehiculo && (
-          <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>Vehículo</label>
-            <select name="vehiculoId" defaultValue={inicial.vehiculoId ?? ""} className={inputCls}>
-              <option value="">— Ninguno —</option>
-              {vehiculos.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-            </select>
-          </div>
-        )}
+          {muestraChofer && (
+            <Field label="Chofer">
+              <Select name="empleadoId" defaultValue={inicial.empleadoId ?? ""}>
+                <option value="">— Ninguno —</option>
+                {empleados.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </Select>
+            </Field>
+          )}
+          {muestraVehiculo && (
+            <Field label="Vehículo">
+              <Select name="vehiculoId" defaultValue={inicial.vehiculoId ?? ""}>
+                <option value="">— Ninguno —</option>
+                {vehiculos.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </Select>
+            </Field>
+          )}
 
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Fecha de emisión</label>
-          <input name="fecha" placeholder="DD/MM/AAAA" maxLength={10} className={inputCls} />
-        </div>
-        {def?.alertaDias !== null && (
-          <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>Vencimiento *</label>
-            <input name="vencimiento" required placeholder="DD/MM/AAAA" maxLength={10} pattern="\d{1,2}/\d{1,2}/\d{4}" className={inputCls} />
-            <p className="text-[11px] text-[#4A5568]">Avisa {def?.alertaDias} días antes.</p>
-          </div>
-        )}
-        <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className={labelCls}>Archivo (PDF, JPG o PNG · máx. 4 MB)</label>
-          <input name="archivo" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="text-sm text-[#0F1A2E]" />
-          <p className="text-[11px] text-[#4A5568]">Se guarda en privado: solo lo ven los administradores.</p>
-        </div>
-        <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className={labelCls}>O link al archivo (Drive…)</label>
-          <input name="url" type="url" placeholder="https://…" pattern="https?://.+" className={inputCls} />
-        </div>
-        <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className={labelCls}>Notas</label>
-          <textarea name="notas" rows={2} className={`${inputCls} resize-none`} />
-        </div>
-      </div>
+          <Field label="Fecha de emisión">
+            <Input name="fecha" placeholder="DD/MM/AAAA" maxLength={10} inputMode="numeric" />
+          </Field>
+          {def?.alertaDias !== null && (
+            <Field label="Vencimiento" required hint={`Avisa ${def?.alertaDias} días antes.`}>
+              <Input name="vencimiento" required placeholder="DD/MM/AAAA" maxLength={10} inputMode="numeric" pattern="\d{1,2}/\d{1,2}/\d{4}" />
+            </Field>
+          )}
+        </FormSection>
 
-      {error && <p className="mt-4 text-red-500 text-xs">{error}</p>}
-      <div className="mt-6 flex gap-3">
-        <button
-          type="submit"
-          disabled={guardando}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-60"
-        >
-          {guardando ? "Guardando..." : "Guardar documento"}
-        </button>
-        <button type="button" onClick={() => router.back()} className="border border-gray-200 text-[#4A5568] px-5 py-2.5 rounded text-sm hover:bg-gray-50">
-          Cancelar
-        </button>
-      </div>
+        <FormSection title="Archivo" description="Subí el archivo o pegá un link.">
+          <Field label="Archivo (PDF, JPG o PNG · máx. 4 MB)" span="full" hint="Se guarda en privado: solo lo ven los administradores.">
+            <Input name="archivo" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" />
+          </Field>
+          <Field label="O link al archivo (Drive…)" span="full">
+            <Input name="url" type="url" placeholder="https://…" pattern="https?://.+" />
+          </Field>
+          <Field label="Notas" span="full">
+            <Textarea name="notas" rows={2} />
+          </Field>
+        </FormSection>
+
+        {error && <FormMessage className="mt-4">{error}</FormMessage>}
+        <FormActions>
+          <ActionButton type="submit" size="md" disabled={guardando}>
+            {guardando ? "Guardando..." : "Guardar documento"}
+          </ActionButton>
+          <ActionButton variant="secondary" size="md" onClick={() => router.back()}>
+            Cancelar
+          </ActionButton>
+        </FormActions>
+      </Panel>
     </form>
   );
 }

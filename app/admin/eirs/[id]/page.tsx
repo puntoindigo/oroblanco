@@ -3,6 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { EirForm } from "@/components/admin/eir-upload";
 import { MOVIMIENTO_EIR_LABELS } from "@/lib/constants";
 import { fechaAR } from "@/lib/imagen-cliente";
+import { ExternalLink, ImageOff } from "lucide-react";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Pill } from "@/components/ui/pill";
+import { FormMessage } from "@/components/ui/form";
+import { EmptyState } from "@/components/ui/empty-state";
 import { flotaYPersonal, viajesParaEir } from "../viajes-opts";
 
 export const dynamic = "force-dynamic";
@@ -25,50 +31,56 @@ export default async function EirDetallePage({ params }: { params: Promise<{ id:
   const fotoUrl = `/api/eir/${eir.id}/foto`;
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">
-          EIR {eir.numeroEIR ?? "sin número"}
-        </h1>
-        <p className="text-[#4A5568] text-sm mt-1">
-          {fechaAR(eir.fecha)} · {MOVIMIENTO_EIR_LABELS[eir.movimiento] ?? eir.movimiento}
-          {eir.contenedorNum && <> · <span className="font-mono">{eir.contenedorNum}</span></>}
-          {" · "}cargado por {eir.origen === "chofer" ? "el chofer" : "admin"}
-        </p>
-        <p className="text-[#4A5568] text-xs mt-1">
-          Camión:{" "}
-          {eir.vehiculo ? <span className="font-mono text-[#0F1A2E]">{eir.vehiculo.patente}</span> : <span className="text-amber-700">sin vincular</span>}
-          {" · "}Chofer:{" "}
-          {eir.empleado ? (
-            <span className="text-[#0F1A2E]">{[eir.empleado.apellido, eir.empleado.nombre].filter(Boolean).join(", ")}</span>
-          ) : (
-            <span className="text-amber-700">sin vincular</span>
-          )}
-        </p>
-      </div>
+    <PageContainer className="max-w-5xl">
+      <PageHeader
+        title={`EIR ${eir.numeroEIR ?? "sin número"}`}
+        description={
+          <div className="space-y-1.5">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Pill tone="navy">{MOVIMIENTO_EIR_LABELS[eir.movimiento] ?? eir.movimiento}</Pill>
+              <span>{fechaAR(eir.fecha)}</span>
+              {eir.contenedorNum && <span className="font-mono text-navy">{eir.contenedorNum}</span>}
+              <span>· cargado por {eir.origen === "chofer" ? "el chofer" : "admin"}</span>
+              {eir.revisado ? <Pill tone="success">revisado</Pill> : <Pill tone="warning">sin revisar</Pill>}
+            </p>
+            <p className="text-xs">
+              Camión:{" "}
+              {eir.vehiculo ? <span className="font-mono text-navy">{eir.vehiculo.patente}</span> : <span className="text-amber-700">sin vincular</span>}
+              {" · "}Chofer:{" "}
+              {eir.empleado ? (
+                <span className="text-navy">{[eir.empleado.apellido, eir.empleado.nombre].filter(Boolean).join(", ")}</span>
+              ) : (
+                <span className="text-amber-700">sin vincular</span>
+              )}
+            </p>
+          </div>
+        }
+      />
 
       {eir.origen === "chofer" && !eir.revisado && (
-        <div className="mb-6 max-w-4xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <FormMessage tone="warning" className="mb-5">
           Cargado por el chofer con OCR — revisá los datos y guardá para marcarlo como revisado.
-        </div>
+        </FormMessage>
       )}
 
-      <div className="grid gap-6 max-w-4xl">
+      <div className="grid gap-5">
         {eir.archivoUrl ? (
-          <div className="bg-white rounded-xl border border-gray-100 p-4">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">Foto original</p>
-              <a href={fotoUrl} target="_blank" rel="noopener" className="text-xs text-[#1E3A5F] hover:underline">
-                Abrir en pestaña nueva ↗
-              </a>
-            </div>
-            <a href={fotoUrl} target="_blank" rel="noopener">
+          <Panel>
+            <PanelHeader
+              title="Foto original"
+              action={
+                <a href={fotoUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-xs font-medium text-navy-light hover:underline">
+                  Abrir en pestaña nueva <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              }
+            />
+            <a href={fotoUrl} target="_blank" rel="noopener" className="block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fotoUrl} alt="Foto del EIR" className="max-h-[520px] rounded border border-gray-100" />
+              <img src={fotoUrl} alt="Foto del EIR" className="max-h-[520px] w-full rounded-lg border border-navy/8 bg-blanco object-contain sm:w-auto" />
             </a>
-          </div>
+          </Panel>
         ) : (
-          <p className="text-xs text-[#4A5568]">Este EIR no tiene foto guardada.</p>
+          <EmptyState compact icon={ImageOff} title="Sin foto" description="Este EIR no tiene foto guardada." className="rounded-xl border border-dashed border-navy/15 bg-white" />
         )}
 
         <EirForm
@@ -100,6 +112,6 @@ export default async function EirDetallePage({ params }: { params: Promise<{ id:
           }}
         />
       </div>
-    </div>
+    </PageContainer>
   );
 }

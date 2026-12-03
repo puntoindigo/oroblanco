@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import DocumentoForm from "@/components/admin/documento-form";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -15,16 +16,13 @@ export default async function NuevoDocumentoPage({
   ]);
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Cargar documento</h1>
-        <p className="text-[#4A5568] text-sm mt-1">Con fecha de vencimiento entra en las alertas de /admin/vencimientos.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Cargar documento" description="Con fecha de vencimiento entra en las alertas de Vencimientos." />
       <DocumentoForm
         empleados={empleados.map((e) => ({ id: e.id, label: `${e.apellido ? `${e.apellido}, ` : ""}${e.nombre}` }))}
         vehiculos={vehiculos.map((v) => ({ id: v.id, label: `${v.patente} · ${v.tipo} ${v.modelo}` }))}
         inicial={{ tipo: sp.tipo, empleadoId: sp.empleadoId, vehiculoId: sp.vehiculoId }}
       />
-    </div>
+    </PageContainer>
   );
 }

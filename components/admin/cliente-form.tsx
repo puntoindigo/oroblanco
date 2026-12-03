@@ -2,6 +2,9 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { Panel } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { Field, FormActions, FormMessage, FormSection, Input, Select, Textarea } from "@/components/ui/form";
 
 type ClienteData = {
   id: string;
@@ -54,121 +57,70 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteData }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-100 p-6 max-w-xl">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {(!isEdit || !empresa.trim()) && (
-          <div className="sm:col-span-2 flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Nombre *</label>
-            <input
-              name="nombre"
-              required
-              defaultValue={cliente?.nombre}
-              placeholder="Juan García"
-              className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
+    <form onSubmit={handleSubmit} className="max-w-2xl">
+      <Panel>
+        <FormSection title="Datos del cliente" description="Razón social, contacto y condición frente al IVA.">
+          {(!isEdit || !empresa.trim()) && (
+            <Field label="Nombre" required span="full">
+              <Input name="nombre" required defaultValue={cliente?.nombre} placeholder="Juan García" />
+            </Field>
+          )}
+
+          <Field label="Empresa" span="full">
+            <Input name="empresa" value={empresa} onChange={handleEmpresaChange} placeholder="Razón social" />
+          </Field>
+
+          {isEdit && empresa.trim() && (
+            <Field label="Nombre del contacto" span="full">
+              <Input name="nombre" defaultValue={cliente?.nombre} placeholder="Juan García" />
+            </Field>
+          )}
+
+          <Field label="Teléfono">
+            <Input name="tel" type="tel" defaultValue={cliente?.tel ?? ""} placeholder="341 555-0000" />
+          </Field>
+
+          <Field label="CUIT">
+            <Input name="cuit" defaultValue={cliente?.cuit ?? ""} placeholder="20-12345678-9" />
+          </Field>
+
+          <Field label="Condición IVA">
+            <Select name="condicionIva" defaultValue={cliente?.condicionIva ?? ""}>
+              <option value="">— Sin definir (Factura B) —</option>
+              <option value="RI">Responsable Inscripto (Factura A)</option>
+              <option value="MONOTRIBUTO">Monotributo (Factura B)</option>
+              <option value="EXENTO">Exento (Factura B)</option>
+              <option value="CONSUMIDOR_FINAL">Consumidor final (Factura B)</option>
+            </Select>
+          </Field>
+
+          <Field label="Email" span="full">
+            <Input name="email" type="email" defaultValue={cliente?.email ?? ""} placeholder="contacto@empresa.com" />
+          </Field>
+        </FormSection>
+
+        <FormSection title="Notas" columns={1}>
+          <Field label="Notas">
+            <Textarea
+              name="notas"
+              rows={3}
+              defaultValue={cliente?.notas ?? ""}
+              placeholder="Observaciones internas sobre este cliente..."
             />
-          </div>
-        )}
+          </Field>
+        </FormSection>
 
-        <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Empresa</label>
-          <input
-            name="empresa"
-            value={empresa}
-            onChange={handleEmpresaChange}
-            placeholder="Razón social"
-            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-          />
-        </div>
+        {error && <FormMessage className="mt-4">{error}</FormMessage>}
 
-        {isEdit && empresa.trim() && (
-          <div className="sm:col-span-2 flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Nombre del contacto</label>
-            <input
-              name="nombre"
-              defaultValue={cliente?.nombre}
-              placeholder="Juan García"
-              className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-            />
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Teléfono</label>
-          <input
-            name="tel"
-            type="tel"
-            defaultValue={cliente?.tel ?? ""}
-            placeholder="341 555-0000"
-            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">CUIT</label>
-          <input
-            name="cuit"
-            defaultValue={cliente?.cuit ?? ""}
-            placeholder="20-12345678-9"
-            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Condición IVA</label>
-          <select
-            name="condicionIva"
-            defaultValue={cliente?.condicionIva ?? ""}
-            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] bg-white"
-          >
-            <option value="">— Sin definir (Factura B) —</option>
-            <option value="RI">Responsable Inscripto (Factura A)</option>
-            <option value="MONOTRIBUTO">Monotributo (Factura B)</option>
-            <option value="EXENTO">Exento (Factura B)</option>
-            <option value="CONSUMIDOR_FINAL">Consumidor final (Factura B)</option>
-          </select>
-        </div>
-
-        <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Email</label>
-          <input
-            name="email"
-            type="email"
-            defaultValue={cliente?.email ?? ""}
-            placeholder="contacto@empresa.com"
-            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
-          />
-        </div>
-
-        <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Notas</label>
-          <textarea
-            name="notas"
-            rows={3}
-            defaultValue={cliente?.notas ?? ""}
-            placeholder="Observaciones internas sobre este cliente..."
-            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] resize-none"
-          />
-        </div>
-      </div>
-
-      {error && <p className="mt-4 text-red-500 text-xs">{error}</p>}
-
-      <div className="mt-6 flex gap-3">
-        <button
-          type="submit"
-          disabled={loading}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-60"
-        >
-          {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear cliente"}
-        </button>
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="border border-gray-200 text-[#4A5568] px-5 py-2.5 rounded text-sm hover:bg-gray-50"
-        >
-          Cancelar
-        </button>
-      </div>
+        <FormActions>
+          <ActionButton type="submit" size="md" disabled={loading}>
+            {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear cliente"}
+          </ActionButton>
+          <ActionButton variant="secondary" size="md" onClick={() => router.back()}>
+            Cancelar
+          </ActionButton>
+        </FormActions>
+      </Panel>
     </form>
   );
 }

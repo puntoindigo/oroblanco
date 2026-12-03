@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { achicarFoto, isoALocalAR } from "@/lib/imagen-cliente";
 import PesadaLote from "@/components/admin/pesada-lote";
 import type { Opcion, ViajeOpt } from "@/components/admin/eir-upload";
+import { Camera, Images, Trash2 } from "lucide-react";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { ActionButton, actionClass } from "@/components/ui/action";
+import { Field, FormActions, FormMessage, FormSection, Input, Select, Textarea } from "@/components/ui/form";
+import { cn } from "@/lib/utils";
 
 export type PesadaValores = {
   id?: string;
@@ -22,9 +27,6 @@ export type PesadaValores = {
   vehiculoId?: string | null;
 };
 
-const input =
-  "border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400 w-full";
-const labelCls = "text-[#4A5568] text-xs font-medium uppercase tracking-wider";
 
 /** Alta: una foto → OCR → formulario precargado; varias → lote guardado "sin revisar". */
 export default function PesadaUpload({ viajes, viajeIdInicial }: { viajes: ViajeOpt[]; viajeIdInicial?: string }) {
@@ -76,17 +78,22 @@ export default function PesadaUpload({ viajes, viajeIdInicial }: { viajes: Viaje
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="bg-white rounded-xl border border-gray-100 p-6">
-        <label className={labelCls}>Foto del ticket de pesada</label>
-        <p className="text-xs text-[#4A5568] mt-1">
-          Una foto: revisás los datos antes de guardar. Varias: se guardan todas como “sin revisar” y se vinculan
-          solas al viaje por contenedor o por patente y fecha.
-        </p>
-        <div className="mt-2 flex flex-col sm:flex-row gap-4 items-start">
-          <div className="flex flex-wrap gap-2">
-            <label className="cursor-pointer bg-[#C9A84C] text-[#0F1A2E] font-bold px-5 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors">
-              {procesando ? "Leyendo ticket…" : preview ? "📷 Otra foto" : "📷 Sacar foto"}
+    <div className="max-w-4xl space-y-5">
+      <Panel>
+        <PanelHeader
+          title="Foto del ticket de pesada"
+          description={
+            <>
+              Una foto: revisás los datos antes de guardar. Varias: se guardan todas como “sin revisar” y se vinculan
+              solas al viaje por contenedor o por patente y fecha.
+            </>
+          }
+        />
+        <div className="flex flex-col items-start gap-4 sm:flex-row">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <label className={cn(actionClass("primary", "md"), "cursor-pointer", procesando && "pointer-events-none opacity-60")}>
+              <Camera aria-hidden />
+              {procesando ? "Leyendo ticket…" : preview ? "Otra foto" : "Sacar foto"}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -96,8 +103,9 @@ export default function PesadaUpload({ viajes, viajeIdInicial }: { viajes: Viaje
                 onChange={(e) => onArchivos(e.target.files)}
               />
             </label>
-            <label className="cursor-pointer border border-[#C9A84C] text-[#0F1A2E] font-semibold px-5 py-2.5 rounded text-sm hover:bg-[#C9A84C]/10 transition-colors">
-              🗂️ Subir varias fotos
+            <label className={cn(actionClass("secondary", "md"), "cursor-pointer", procesando && "pointer-events-none opacity-60")}>
+              <Images aria-hidden />
+              Subir varias fotos
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -110,12 +118,12 @@ export default function PesadaUpload({ viajes, viajeIdInicial }: { viajes: Viaje
           </div>
           {preview && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="Ticket de pesada" className="max-h-64 rounded border border-gray-100" />
+            <img src={preview} alt="Ticket de pesada" className="max-h-64 w-full rounded-lg border border-navy/8 object-contain sm:w-auto" />
           )}
         </div>
-        {error && <p className="mt-3 text-red-500 text-xs">{error}</p>}
-        {aviso && <p className="mt-3 text-amber-700 text-xs">{aviso}</p>}
-      </div>
+        {error && <FormMessage className="mt-3">{error}</FormMessage>}
+        {aviso && <FormMessage tone="warning" className="mt-3">{aviso}</FormMessage>}
+      </Panel>
 
       {valores && (
         <PesadaForm valores={valores} viajes={viajes} archivoUrl={extra?.archivoUrl ?? null} ocrRaw={extra?.ocrRaw} />
@@ -179,76 +187,74 @@ export function PesadaForm({
 
   const v = valores;
   const campo = (name: keyof PesadaValores, label: string, extraProps: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <div className="flex flex-col gap-1.5">
-      <label className={labelCls}>{label}</label>
-      <input name={name} defaultValue={v[name] == null ? "" : String(v[name])} className={input} {...extraProps} />
-    </div>
+    <Field label={label} required={!!extraProps.required}>
+      <Input name={name} defaultValue={v[name] == null ? "" : String(v[name])} {...extraProps} />
+    </Field>
   );
 
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-xl border border-gray-100 p-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {campo("numeroTicket", "Nro. ticket")}
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Fecha y hora *</label>
-          <input name="fecha" type="datetime-local" required defaultValue={isoALocalAR(v.fecha)} className={input} />
-        </div>
-        {campo("balanza", "Balanza")}
-        {campo("pesoBruto", "Peso bruto (kg)", { inputMode: "decimal" })}
-        {campo("tara", "Tara (kg)", { inputMode: "decimal" })}
-        {campo("pesoNeto", "Peso neto (kg)", { inputMode: "decimal", placeholder: "Se calcula si queda vacío" })}
-        {campo("contenedorNum", "Contenedor", { placeholder: "MSKU1234567" })}
-        {campo("camionPatente", "Patente camión")}
-        {campo("operador", "Operador")}
-        {vehiculos && (
-          <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>Camión vinculado</label>
-            <select name="vehiculoId" defaultValue={v.vehiculoId ?? ""} className={input}>
-              <option value="">— Automático por patente —</option>
-              {vehiculos.map((o) => (
+    <form onSubmit={onSubmit}>
+      <Panel>
+        <FormSection title="Ticket" columns={3}>
+          {campo("numeroTicket", "Nro. ticket")}
+          <Field label="Fecha y hora" required>
+            <Input name="fecha" type="datetime-local" required defaultValue={isoALocalAR(v.fecha)} />
+          </Field>
+          {campo("balanza", "Balanza")}
+          {campo("operador", "Operador")}
+        </FormSection>
+
+        <FormSection title="Pesos" columns={3}>
+          {campo("pesoBruto", "Peso bruto (kg)", { inputMode: "decimal", className: "tabular-nums" })}
+          {campo("tara", "Tara (kg)", { inputMode: "decimal", className: "tabular-nums" })}
+          {campo("pesoNeto", "Peso neto (kg)", { inputMode: "decimal", placeholder: "Se calcula si queda vacío", className: "tabular-nums" })}
+        </FormSection>
+
+        <FormSection title="Contenedor, camión y viaje" columns={3}>
+          {campo("contenedorNum", "Contenedor", { placeholder: "MSKU1234567", className: "font-mono" })}
+          {campo("camionPatente", "Patente camión")}
+          {vehiculos && (
+            <Field label="Camión vinculado">
+              <Select name="vehiculoId" defaultValue={v.vehiculoId ?? ""}>
+                <option value="">— Automático por patente —</option>
+                {vehiculos.map((o) => (
+                  <option key={o.id} value={o.id}>{o.label}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field
+            label="Viaje asociado"
+            className="sm:col-span-2 lg:col-span-3"
+            hint="Si el viaje no tiene peso VGM cargado, se completa con el peso bruto."
+          >
+            <Select name="viajeId" defaultValue={v.viajeId ?? ""}>
+              <option value="">— Sin viaje —</option>
+              {viajes.map((o) => (
                 <option key={o.id} value={o.id}>{o.label}</option>
               ))}
-            </select>
-          </div>
-        )}
-        <div className="sm:col-span-3 flex flex-col gap-1.5">
-          <label className={labelCls}>Observaciones</label>
-          <textarea name="observaciones" rows={2} defaultValue={v.observaciones ?? ""} className={`${input} resize-none`} />
-        </div>
-        <div className="sm:col-span-3 flex flex-col gap-1.5">
-          <label className={labelCls}>Viaje asociado</label>
-          <select name="viajeId" defaultValue={v.viajeId ?? ""} className={input}>
-            <option value="">— Sin viaje —</option>
-            {viajes.map((o) => (
-              <option key={o.id} value={o.id}>{o.label}</option>
-            ))}
-          </select>
-          <p className="text-[11px] text-[#4A5568]">Si el viaje no tiene peso VGM cargado, se completa con el peso bruto.</p>
-        </div>
-      </div>
+            </Select>
+          </Field>
+          <Field label="Observaciones" className="sm:col-span-2 lg:col-span-3">
+            <Textarea name="observaciones" rows={2} defaultValue={v.observaciones ?? ""} />
+          </Field>
+        </FormSection>
 
-      {error && <p className="mt-4 text-red-500 text-xs">{error}</p>}
-      <div className="mt-6 flex gap-3">
-        <button
-          type="submit"
-          disabled={guardando}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-60"
-        >
-          {guardando ? "Guardando..." : esEdicion ? "Guardar y marcar revisado" : "Registrar ticket"}
-        </button>
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="border border-gray-200 text-[#4A5568] px-5 py-2.5 rounded text-sm hover:bg-gray-50 transition-colors"
-        >
-          Cancelar
-        </button>
-        {esEdicion && (
-          <button type="button" onClick={onDelete} className="ml-auto text-xs text-red-600 hover:underline">
-            Borrar
-          </button>
-        )}
-      </div>
+        {error && <FormMessage className="mt-4">{error}</FormMessage>}
+        <FormActions>
+          <ActionButton type="submit" size="md" disabled={guardando}>
+            {guardando ? "Guardando..." : esEdicion ? "Guardar y marcar revisado" : "Registrar ticket"}
+          </ActionButton>
+          <ActionButton variant="secondary" size="md" onClick={() => router.back()}>
+            Cancelar
+          </ActionButton>
+          {esEdicion && (
+            <ActionButton variant="danger" size="md" onClick={onDelete} className="sm:ml-auto">
+              <Trash2 aria-hidden /> Borrar
+            </ActionButton>
+          )}
+        </FormActions>
+      </Panel>
     </form>
   );
 }

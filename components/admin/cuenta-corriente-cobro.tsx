@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
+import { Panel } from "@/components/ui/panel";
+import { ActionButton } from "@/components/ui/action";
+import { Field, FormActions, FormMessage, FormSection, Input, Select, labelCls } from "@/components/ui/form";
 
 type Pendiente = { id: string; comprobante: string; fecha: string; pendiente: number; dias: number; viaje: string | null };
 
-const inputCls =
-  "border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] text-[#0F1A2E] placeholder:text-gray-400";
-const labelCls = "text-[#4A5568] text-xs font-medium uppercase tracking-wider";
 const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 });
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -92,113 +93,102 @@ export default function CuentaCorrienteCobro({
 
   if (!abierto) {
     return (
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setAbierto(true)}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-5 py-2.5 rounded text-sm hover:bg-[#E8C96A]"
-        >
-          + Registrar cobro
-        </button>
-        {ok && <span className="text-sm text-green-700">{ok}</span>}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <ActionButton size="md" onClick={() => setAbierto(true)}>
+          <Plus aria-hidden /> Registrar cobro
+        </ActionButton>
+        {ok && <FormMessage tone="success" className="py-2">{ok}</FormMessage>}
       </div>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-xl border border-gray-100 p-5 space-y-4">
-      <h2 className="font-semibold text-[#0F1A2E]">Registrar cobro</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Fecha *</label>
-          <input name="fecha" type="date" required defaultValue={hoyISO()} className={inputCls} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Monto *</label>
-          <input
-            inputMode="decimal"
-            required
-            value={monto}
-            onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))}
-            placeholder="0,00"
-            className={inputCls}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Forma *</label>
-          <select name="tipo" defaultValue="transferencia" className={inputCls}>
-            {Object.entries(tipos).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Nº cheque / operación</label>
-          <input name="nroCheque" maxLength={50} className={inputCls} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Acreditación</label>
-          <input name="fechaAcreditacion" type="date" className={inputCls} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className={labelCls}>Notas</label>
-          <input name="notas" maxLength={2000} className={inputCls} />
-        </div>
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <span className={labelCls}>Aplicar a facturas</span>
-          <button type="button" onClick={autoAplicar} className="text-xs text-[#1E3A5F] hover:underline">
-            Repartir automático (más viejas primero)
-          </button>
-        </div>
-        {pendientes.length === 0 ? (
-          <p className="text-sm text-[#4A5568]">No hay facturas pendientes: el cobro queda a cuenta.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <tbody>
-              {pendientes.map((p) => (
-                <tr key={p.id} className="border-t border-gray-100">
-                  <td className="py-2 pr-2 font-mono text-xs whitespace-nowrap">{p.comprobante}</td>
-                  <td className="py-2 pr-2 text-xs text-[#4A5568] hidden sm:table-cell">
-                    {new Date(p.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" })} · {p.dias} días{p.viaje ? ` · ${p.viaje}` : ""}
-                  </td>
-                  <td className="py-2 pr-2 text-right whitespace-nowrap">{pesos(p.pendiente)}</td>
-                  <td className="py-2 w-36">
-                    <input
-                      inputMode="decimal"
-                      value={aplic[p.id] ?? ""}
-                      onChange={(e) => setAplic((a) => ({ ...a, [p.id]: e.target.value.replace(/[^\d.,]/g, "") }))}
-                      placeholder="0"
-                      aria-label={`Aplicar a ${p.comprobante}`}
-                      className={`${inputCls} w-full text-right`}
-                    />
-                  </td>
-                </tr>
+    <form onSubmit={onSubmit}>
+      <Panel>
+        <FormSection title="Registrar cobro" columns={3}>
+          <Field label="Fecha" required>
+            <Input name="fecha" type="date" required defaultValue={hoyISO()} />
+          </Field>
+          <Field label="Monto" required>
+            <Input
+              inputMode="decimal"
+              required
+              value={monto}
+              onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ""))}
+              placeholder="0,00"
+              className="tabular-nums"
+            />
+          </Field>
+          <Field label="Forma" required>
+            <Select name="tipo" defaultValue="transferencia">
+              {Object.entries(tipos).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
               ))}
-            </tbody>
-          </table>
-        )}
-        <p className={`mt-2 text-xs ${aplicado > (montoNum || 0) + 0.01 ? "text-red-600" : "text-[#4A5568]"}`}>
-          Aplicado {pesos(aplicado)} de {pesos(Number.isFinite(montoNum) ? montoNum : 0)}
-          {Number.isFinite(montoNum) && montoNum - aplicado > 0.01 ? ` · ${pesos(r2(montoNum - aplicado))} queda a cuenta` : ""}
-        </p>
-      </div>
+            </Select>
+          </Field>
+          <Field label="Nº cheque / operación">
+            <Input name="nroCheque" maxLength={50} />
+          </Field>
+          <Field label="Acreditación">
+            <Input name="fechaAcreditacion" type="date" />
+          </Field>
+          <Field label="Notas">
+            <Input name="notas" maxLength={2000} />
+          </Field>
+        </FormSection>
 
-      {error && <p className="text-red-600 text-xs">{error}</p>}
-      <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={guardando}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-6 py-2.5 rounded text-sm hover:bg-[#E8C96A] disabled:opacity-60"
-        >
-          {guardando ? "Guardando…" : "Guardar cobro"}
-        </button>
-        <button type="button" onClick={() => setAbierto(false)} className="border border-gray-200 text-[#4A5568] px-5 py-2.5 rounded text-sm hover:bg-gray-50">
-          Cancelar
-        </button>
-      </div>
+        <section className="pt-5">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className={labelCls}>Aplicar a facturas</span>
+            <ActionButton variant="ghost" onClick={autoAplicar}>
+              Repartir automático (más viejas primero)
+            </ActionButton>
+          </div>
+          {pendientes.length === 0 ? (
+            <p className="text-sm text-acero">No hay facturas pendientes: el cobro queda a cuenta.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-navy/8">
+              <table className="w-full text-sm">
+                <tbody className="divide-y divide-navy/5">
+                  {pendientes.map((p) => (
+                    <tr key={p.id}>
+                      <td className="py-2 pr-2 pl-3 font-mono text-xs whitespace-nowrap text-navy">{p.comprobante}</td>
+                      <td className="hidden py-2 pr-2 text-xs text-acero sm:table-cell">
+                        {new Date(p.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" })} · {p.dias} días{p.viaje ? ` · ${p.viaje}` : ""}
+                      </td>
+                      <td className="py-2 pr-2 text-right whitespace-nowrap tabular-nums">{pesos(p.pendiente)}</td>
+                      <td className="w-32 py-2 pr-3 sm:w-36">
+                        <Input
+                          inputMode="decimal"
+                          value={aplic[p.id] ?? ""}
+                          onChange={(e) => setAplic((a) => ({ ...a, [p.id]: e.target.value.replace(/[^\d.,]/g, "") }))}
+                          placeholder="0"
+                          aria-label={`Aplicar a ${p.comprobante}`}
+                          className="h-10 text-right tabular-nums sm:h-9"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className={`mt-2 text-xs ${aplicado > (montoNum || 0) + 0.01 ? "text-red-600" : "text-acero"}`}>
+            Aplicado {pesos(aplicado)} de {pesos(Number.isFinite(montoNum) ? montoNum : 0)}
+            {Number.isFinite(montoNum) && montoNum - aplicado > 0.01 ? ` · ${pesos(r2(montoNum - aplicado))} queda a cuenta` : ""}
+          </p>
+        </section>
+
+        {error && <FormMessage className="mt-4">{error}</FormMessage>}
+        <FormActions>
+          <ActionButton type="submit" size="md" disabled={guardando}>
+            {guardando ? "Guardando…" : "Guardar cobro"}
+          </ActionButton>
+          <ActionButton variant="secondary" size="md" onClick={() => setAbierto(false)}>
+            Cancelar
+          </ActionButton>
+        </FormActions>
+      </Panel>
     </form>
   );
 }

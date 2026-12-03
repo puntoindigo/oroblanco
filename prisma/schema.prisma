@@ -53,39 +53,42 @@ model AdminUser {
 }
 
 model Empleado {
-  id           String      @id @default(cuid())
-  legajo       String?     @unique
-  nombre       String
-  apellido     String?
-  cuit         String?
-  cct          String?
-  categoria    String?
-  activo       Boolean     @default(true)
-  fechaIngreso DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  viajes       Viaje[]
-  documentos   Documento[]
-  eirs         EIR[]
+  id            String        @id @default(cuid())
+  legajo        String?       @unique
+  nombre        String
+  apellido      String?
+  cuit          String?
+  cct           String?
+  categoria     String?
+  activo        Boolean       @default(true)
+  fechaIngreso  DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  viajes        Viaje[]
+  documentos    Documento[]
+  eirs          EIR[]
+  liquidaciones Liquidacion[]
 }
 
 model Vehiculo {
-  id         String         @id @default(cuid())
-  patente    String         @unique
-  marca      String
-  modelo     String
-  anio       Int?
-  tipo       String         @default("Camión")
-  motor      String?
-  chasis     String?
-  ciaSeguro  String?
-  activo     Boolean        @default(true)
-  createdAt  DateTime       @default(now())
-  viajes     Viaje[]
-  gastos     Gasto[]
-  documentos Documento[]
-  eirs       EIR[]
-  pesadas    TicketPesada[]
+  id             String          @id @default(cuid())
+  patente        String          @unique
+  marca          String
+  modelo         String
+  anio           Int?
+  tipo           String          @default("Camión")
+  motor          String?
+  chasis         String?
+  ciaSeguro      String?
+  activo         Boolean         @default(true)
+  kmActual       Int? // odómetro conocido (se actualiza al cargar un mantenimiento con km mayor)
+  createdAt      DateTime        @default(now())
+  mantenimientos Mantenimiento[]
+  viajes         Viaje[]
+  gastos         Gasto[]
+  documentos     Documento[]
+  eirs           EIR[]
+  pesadas        TicketPesada[]
 }
 
 model Viaje {
@@ -134,24 +137,29 @@ model Viaje {
   ubicacionLng   Float?
   ubicacionAt    DateTime?
   ubicaciones    UbicacionChofer[]
+  // Liquidación de chofer que incluyó este viaje (un viaje no puede estar en dos).
+  liquidacionId  String?
+  liquidacion    Liquidacion?      @relation(fields: [liquidacionId], references: [id], onDelete: SetNull)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 }
 
 model Gasto {
-  id             String    @id @default(cuid())
+  id             String         @id @default(cuid())
   fecha          DateTime
   descripcion    String
   monto          Float
-  tipo           TipoGasto @default(OTRO)
+  tipo           TipoGasto      @default(OTRO)
   nroComprobante String?
   vehiculoId     String?
-  vehiculo       Vehiculo? @relation(fields: [vehiculoId], references: [id])
+  vehiculo       Vehiculo?      @relation(fields: [vehiculoId], references: [id])
   viajeId        String?
-  viaje          Viaje?    @relation(fields: [viajeId], references: [id])
+  viaje          Viaje?         @relation(fields: [viajeId], references: [id])
   proveedorCuit  String? // CUIT del proveedor (se completa al conciliar con una factura recibida)
   factura        Factura? // factura recibida conciliada con este gasto
-  createdAt      DateTime  @default(now())
+  mantenimiento  Mantenimiento? // mantenimiento de flota registrado también como gasto
+  liquidacion    Liquidacion? // pago de una liquidación de chofer
+  createdAt      DateTime       @default(now())
 }
 
 model Factura {
@@ -327,4 +335,54 @@ model ConfigSecreto {
   valor     String
   meta      Json?
   updatedAt DateTime @updatedAt
+}
+
+// Mantenimiento de flota: historial por camión y próximo service (por km o fecha).
+model Mantenimiento {
+  id           String    @id @default(cuid())
+  vehiculoId   String
+  vehiculo     Vehiculo  @relation(fields: [vehiculoId], references: [id], onDelete: Restrict)
+  fecha        DateTime
+  tipo         String // service | cubiertas | frenos | aceite | reparacion | otro
+  km           Int?
+  costo        Float?
+  proveedor    String?
+  notas        String?
+  proximoKm    Int?
+  proximaFecha DateTime?
+  gastoId      String?   @unique // gasto vinculado ("registrar también como gasto")
+  gasto        Gasto?    @relation(fields: [gastoId], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([vehiculoId, fecha])
+  @@index([proximaFecha])
+}
+
+// Liquidación de un chofer por un período: viajes incluidos × monto fijo o % del precio neto − adelantos.
+// Los montos los calcula el servidor (lib/liquidacion-calculo.ts).
+model Liquidacion {
+  id             String    @id @default(cuid())
+  empleadoId     String
+  empleado       Empleado  @relation(fields: [empleadoId], references: [id])
+  desde          DateTime
+  hasta          DateTime
+  modo           String // por_viaje | porcentaje
+  montoPorViaje  Float?
+  porcentaje     Float?
+  cantidadViajes Int       @default(0)
+  subtotal       Float     @default(0)
+  adelantos      Float     @default(0)
+  total          Float     @default(0)
+  estado         String    @default("borrador") // borrador | pagada
+  fechaPago      DateTime?
+  gastoId        String?   @unique // gasto SUELDO creado al marcarla pagada
+  gasto          Gasto?    @relation(fields: [gastoId], references: [id], onDelete: SetNull)
+  notas          String?
+  detalle        Json? // foto por viaje al liquidar: [{ id, fecha, origen, destino, contenedorNum, precioNeto, importe }]
+  viajes         Viaje[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([empleadoId, desde])
 }

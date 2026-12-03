@@ -4,7 +4,14 @@ import { notFound } from "next/navigation";
 import ViajeForm from "@/components/admin/viaje-form";
 import GpsMap from "@/components/admin/gps-map";
 import FacturarViaje from "@/components/admin/facturar-viaje";
-import { MOVIMIENTO_EIR_LABELS } from "@/lib/constants";
+import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS, MOVIMIENTO_EIR_LABELS } from "@/lib/constants";
+import type { LucideIcon } from "lucide-react";
+import { MapPin, PackageCheck, Plus, Receipt, Route, Scale } from "lucide-react";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { ActionLink } from "@/components/ui/action";
+import { Pill } from "@/components/ui/pill";
+import { EmptyState } from "@/components/ui/empty-state";
 import { fechaAR } from "@/lib/imagen-cliente";
 
 export default async function EditarViajePage({
@@ -44,104 +51,183 @@ export default async function EditarViajePage({
   ]);
   if (!viaje) notFound();
 
-  return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Editar viaje</h1>
-        <p className="text-[#4A5568] text-sm mt-1">
-          {viaje.origen} → {viaje.destino} · {viaje.empresa?.trim() || viaje.cliente}
-        </p>
-      </div>
-      <ViajeForm viaje={viaje} vehiculos={vehiculos} facturasVinculadas={facturasVinculadas} facturasDisponibles={facturasDisponibles} />
-      <div className="mt-6 max-w-2xl">
-        <FacturarViaje viajeId={viaje.id} />
-      </div>
+  const titulo = `${viaje.origen} → ${viaje.destino}`;
+  const cliente = viaje.empresa?.trim() || viaje.cliente;
+  const secciones = [
+    { id: "datos", label: "Datos" },
+    { id: "eirs", label: "EIRs", n: eirs.length },
+    { id: "pesadas", label: "Pesadas", n: pesadas.length },
+    { id: "gps", label: "GPS" },
+    { id: "facturacion", label: "Facturación", n: facturasVinculadas.length },
+  ];
 
-      <div className="mt-6 space-y-6 max-w-2xl">
+  return (
+    <PageContainer className="max-w-5xl">
+      <PageHeader
+        title={titulo}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <Pill className={ESTADO_VIAJE_COLORS[viaje.estado]}>{ESTADO_VIAJE_LABELS[viaje.estado] ?? viaje.estado}</Pill>
+            <span>{cliente}</span>
+            {viaje.contenedorNum && <span className="font-mono text-xs">{viaje.contenedorNum}</span>}
+          </span>
+        }
+      />
+
+      {/* Navegación por anclas: fija bajo el header móvil, scroll horizontal si no entra. */}
+      <nav
+        aria-label="Secciones del viaje"
+        className="sticky top-14 z-20 -mx-4 mb-5 border-b border-navy/8 bg-blanco/95 px-4 backdrop-blur sm:-mx-6 sm:px-6 md:top-0 lg:-mx-8 lg:px-8"
+      >
+        <ul className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none]">
+          {secciones.map((s) => (
+            <li key={s.id} className="shrink-0">
+              <a
+                href={`#${s.id}`}
+                className="inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-acero transition-colors hover:border-oro hover:text-navy"
+              >
+                {s.label}
+                {s.n !== undefined && s.n > 0 && (
+                  <span className="rounded-full bg-navy/8 px-1.5 text-[11px] font-semibold tabular-nums text-navy-light">{s.n}</span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className="space-y-8">
+        {/* Datos del viaje (incluye facturas vinculadas) */}
+        <section id="datos" className="scroll-mt-32 md:scroll-mt-16">
+          <SeccionTitulo icon={Route} titulo="Datos del viaje" />
+          <ViajeForm viaje={viaje} vehiculos={vehiculos} facturasVinculadas={facturasVinculadas} facturasDisponibles={facturasDisponibles} />
+        </section>
+
         {/* EIRs del viaje */}
-        <section className="bg-white rounded-xl border border-gray-100 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">EIRs del viaje</p>
-            <Link
-              href={`/admin/eirs/nuevo?viajeId=${viaje.id}`}
-              className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-3 py-1.5 rounded hover:bg-[#E8C96A] transition-colors"
-            >
-              + Cargar EIR
-            </Link>
-          </div>
-          {eirs.length === 0 ? (
-            <p className="text-xs text-[#4A5568]">Todavía no hay EIRs cargados para este viaje.</p>
-          ) : (
-            <ul className="divide-y divide-gray-50">
-              {eirs.map((e) => (
-                <li key={e.id}>
-                  <Link
-                    href={`/admin/eirs/${e.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm hover:bg-gray-50 rounded px-1 -mx-1"
-                  >
-                    <span className="text-[#4A5568] text-xs w-32">{fechaAR(e.fecha)}</span>
-                    <span className="font-mono text-[#0F1A2E]">{e.contenedorNum ?? "—"}</span>
-                    <span className="text-xs text-[#4A5568]">{MOVIMIENTO_EIR_LABELS[e.movimiento] ?? e.movimiento}</span>
-                    <span className="text-xs text-[#4A5568]">{e.numeroEIR ? `EIR ${e.numeroEIR}` : "sin nro."}</span>
-                    {!e.revisado && (
-                      <span className="ml-auto text-[10px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
-                        sin revisar
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+        <section id="eirs" className="scroll-mt-32 md:scroll-mt-16">
+          <SeccionTitulo
+            icon={PackageCheck}
+            titulo="EIRs del viaje"
+            action={
+              <ActionLink href={`/admin/eirs/nuevo?viajeId=${viaje.id}`}>
+                <Plus aria-hidden /> Cargar EIR
+              </ActionLink>
+            }
+          />
+          <Panel padded={false} className="max-w-3xl">
+            {eirs.length === 0 ? (
+              <EmptyState compact icon={PackageCheck} title="Sin EIRs" description="Todavía no hay EIRs cargados para este viaje." />
+            ) : (
+              <ul className="divide-y divide-navy/5">
+                {eirs.map((e) => (
+                  <li key={e.id}>
+                    <Link
+                      href={`/admin/eirs/${e.id}`}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm transition-colors hover:bg-blanco"
+                    >
+                      <span className="w-32 text-xs text-acero">{fechaAR(e.fecha)}</span>
+                      <span className="font-mono text-navy">{e.contenedorNum ?? "—"}</span>
+                      <span className="text-xs text-acero">{MOVIMIENTO_EIR_LABELS[e.movimiento] ?? e.movimiento}</span>
+                      <span className="text-xs text-acero">{e.numeroEIR ? `EIR ${e.numeroEIR}` : "sin nro."}</span>
+                      {!e.revisado && (
+                        <Pill tone="warning" className="ml-auto">sin revisar</Pill>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
         </section>
 
         {/* Tickets de pesada */}
-        <section className="bg-white rounded-xl border border-gray-100 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">Tickets de pesada</p>
-            <Link
-              href={`/admin/pesadas/nuevo?viajeId=${viaje.id}`}
-              className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-3 py-1.5 rounded hover:bg-[#E8C96A] transition-colors"
-            >
-              + Cargar ticket
-            </Link>
-          </div>
-          {pesadas.length === 0 ? (
-            <p className="text-xs text-[#4A5568]">Todavía no hay tickets de pesada para este viaje.</p>
-          ) : (
-            <ul className="divide-y divide-gray-50">
-              {pesadas.map((p) => (
-                <li key={p.id}>
-                  <Link
-                    href={`/admin/pesadas/${p.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm hover:bg-gray-50 rounded px-1 -mx-1"
-                  >
-                    <span className="text-[#4A5568] text-xs w-32">{fechaAR(p.fecha)}</span>
-                    <span className="text-[#0F1A2E]">
-                      {p.pesoBruto != null ? `${p.pesoBruto.toLocaleString("es-AR")} kg bruto` : "—"}
-                    </span>
-                    {p.pesoNeto != null && (
-                      <span className="text-xs text-[#4A5568]">{p.pesoNeto.toLocaleString("es-AR")} kg neto</span>
-                    )}
-                    <span className="text-xs text-[#4A5568]">{p.numeroTicket ? `Ticket ${p.numeroTicket}` : "sin nro."}</span>
-                    {!p.revisado && (
-                      <span className="ml-auto text-[10px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
-                        sin revisar
+        <section id="pesadas" className="scroll-mt-32 md:scroll-mt-16">
+          <SeccionTitulo
+            icon={Scale}
+            titulo="Tickets de pesada"
+            action={
+              <ActionLink href={`/admin/pesadas/nuevo?viajeId=${viaje.id}`}>
+                <Plus aria-hidden /> Cargar ticket
+              </ActionLink>
+            }
+          />
+          <Panel padded={false} className="max-w-3xl">
+            {pesadas.length === 0 ? (
+              <EmptyState compact icon={Scale} title="Sin tickets" description="Todavía no hay tickets de pesada para este viaje." />
+            ) : (
+              <ul className="divide-y divide-navy/5">
+                {pesadas.map((p) => (
+                  <li key={p.id}>
+                    <Link
+                      href={`/admin/pesadas/${p.id}`}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm transition-colors hover:bg-blanco"
+                    >
+                      <span className="w-32 text-xs text-acero">{fechaAR(p.fecha)}</span>
+                      <span className="tabular-nums text-navy">
+                        {p.pesoBruto != null ? `${p.pesoBruto.toLocaleString("es-AR")} kg bruto` : "—"}
                       </span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+                      {p.pesoNeto != null && (
+                        <span className="text-xs tabular-nums text-acero">{p.pesoNeto.toLocaleString("es-AR")} kg neto</span>
+                      )}
+                      <span className="text-xs text-acero">{p.numeroTicket ? `Ticket ${p.numeroTicket}` : "sin nro."}</span>
+                      {!p.revisado && (
+                        <Pill tone="warning" className="ml-auto">sin revisar</Pill>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
         </section>
 
         {/* GPS */}
-        <section className="bg-white rounded-xl border border-gray-100 p-5">
-          <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider mb-3">Seguimiento GPS</p>
-          <GpsMap viajeId={viaje.id} />
+        <section id="gps" className="scroll-mt-32 md:scroll-mt-16">
+          <SeccionTitulo icon={MapPin} titulo="Seguimiento GPS" />
+          <Panel className="max-w-3xl">
+            <GpsMap viajeId={viaje.id} />
+          </Panel>
+        </section>
+
+        {/* Facturación electrónica */}
+        <section id="facturacion" className="scroll-mt-32 md:scroll-mt-16">
+          <SeccionTitulo
+            icon={Receipt}
+            titulo="Facturación"
+            description="Las facturas ya emitidas se vinculan en “Datos del viaje”."
+          />
+          <div className="max-w-3xl">
+            <FacturarViaje viajeId={viaje.id} />
+          </div>
         </section>
       </div>
+    </PageContainer>
+  );
+}
+
+function SeccionTitulo({
+  icon: Icon,
+  titulo,
+  description,
+  action,
+}: {
+  icon: LucideIcon;
+  titulo: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-3 flex max-w-3xl items-end justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-oro/12 text-[#9C7F2E]">
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-heading text-lg font-semibold text-navy">{titulo}</h2>
+          {description && <p className="text-xs text-acero">{description}</p>}
+        </div>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
+import { controlCls } from "@/components/ui/form";
 
 type Cliente = {
   id: string;
@@ -66,13 +68,13 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
   if (value) {
     return (
       <div className="flex items-center gap-2">
-        <span className="flex-1 bg-blue-50 border border-blue-200 rounded px-3 py-2 text-sm text-blue-900 font-medium">
+        <span className="flex h-11 flex-1 items-center rounded-lg border border-oro/40 bg-oro/10 px-3 text-sm font-medium text-navy sm:h-10">
           {clienteNombre ?? value}
         </span>
         <button
           type="button"
           onClick={() => onChange(null, null)}
-          className="text-xs text-gray-400 hover:text-red-500 transition-colors px-2"
+          className="h-11 rounded-lg px-3 text-xs text-acero transition-colors hover:bg-red-50 hover:text-red-600 sm:h-10"
         >
           ✕ cambiar
         </button>
@@ -88,11 +90,11 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
         onFocus={() => setOpen(true)}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
         placeholder="Buscar cliente por nombre o empresa..."
-        className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]"
+        className={cn(controlCls, "h-11 sm:h-10")}
       />
 
       {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded shadow-lg max-h-72 overflow-auto">
+        <div className="absolute z-50 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-navy/10 bg-white shadow-lg">
           {loading && (
             <div className="px-3 py-2 text-xs text-gray-400">Buscando…</div>
           )}
@@ -119,7 +121,7 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
             <button
               type="button"
               onClick={() => { setShowNew(true); setNewForm({ nombre: query, empresa: "", email: "", tel: "", cuit: "" }); }}
-              className="w-full text-left px-3 py-2.5 text-sm text-[#1E3A5F] font-medium hover:bg-blue-50 border-t border-gray-100 flex items-center gap-2"
+              className="w-full text-left px-3 py-2.5 text-sm text-navy-light font-medium hover:bg-blue-50 border-t border-gray-100 flex items-center gap-2"
             >
               <span className="text-lg leading-none">+</span> Crear cliente nuevo
             </button>
@@ -134,14 +136,14 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
                 placeholder="Nombre *"
                 value={newForm.nombre}
                 onChange={(e) => setNewForm({ ...newForm, nombre: e.target.value })}
-                className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm"
+                className="w-full rounded-lg border border-navy/12 px-2 py-1.5 text-sm focus:border-oro focus:outline-none"
               />
               <input
                 type="text"
                 placeholder="Empresa"
                 value={newForm.empresa}
                 onChange={(e) => setNewForm({ ...newForm, empresa: e.target.value })}
-                className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm"
+                className="w-full rounded-lg border border-navy/12 px-2 py-1.5 text-sm focus:border-oro focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -149,14 +151,14 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
                   placeholder="Teléfono"
                   value={newForm.tel}
                   onChange={(e) => setNewForm({ ...newForm, tel: e.target.value })}
-                  className="border border-gray-300 rounded px-2 py-1.5 text-sm"
+                  className="rounded-lg border border-navy/12 px-2 py-1.5 text-sm focus:border-oro focus:outline-none"
                 />
                 <input
                   type="text"
                   placeholder="CUIT"
                   value={newForm.cuit}
                   onChange={(e) => setNewForm({ ...newForm, cuit: e.target.value })}
-                  className="border border-gray-300 rounded px-2 py-1.5 text-sm"
+                  className="rounded-lg border border-navy/12 px-2 py-1.5 text-sm focus:border-oro focus:outline-none"
                 />
               </div>
               <input
@@ -164,13 +166,13 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
                 placeholder="Email"
                 value={newForm.email}
                 onChange={(e) => setNewForm({ ...newForm, email: e.target.value })}
-                className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm"
+                className="w-full rounded-lg border border-navy/12 px-2 py-1.5 text-sm focus:border-oro focus:outline-none"
               />
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowNew(false)}
-                  className="flex-1 border border-gray-200 text-gray-500 py-1.5 rounded text-sm"
+                  className="flex-1 rounded-lg border border-navy/12 py-1.5 text-sm text-acero"
                 >
                   Cancelar
                 </button>
@@ -178,7 +180,7 @@ export default function ClienteCombobox({ value, clienteNombre, onChange }: Prop
                   type="button"
                   onClick={createCliente}
                   disabled={saving || !newForm.nombre.trim()}
-                  className="flex-1 bg-[#0F1A2E] text-white py-1.5 rounded text-sm font-medium disabled:opacity-50"
+                  className="flex-1 rounded-lg bg-navy py-1.5 text-sm font-medium text-white disabled:opacity-50"
                 >
                   {saving ? "Guardando…" : "Crear"}
                 </button>

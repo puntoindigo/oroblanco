@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, Truck, User } from "lucide-react";
 import { textoDias } from "@/lib/vencimientos";
+import { Field, Select } from "@/components/ui/form";
 
 type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string };
 type EmpleadoOpt = { id: string; nombre: string; apellido: string | null; activo: boolean };
 type Problema = { entidad: "chofer" | "vehiculo"; nombre: string; label: string; estado: "vencido" | "por_vencer"; dias: number | null };
-
-const selectCls =
-  "border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E]";
-const labelCls = "text-[#4A5568] text-xs font-medium uppercase tracking-wider";
 
 async function consultar(vehiculoId: string, empleadoId: string): Promise<Problema[]> {
   if (!vehiculoId && !empleadoId) return [];
@@ -59,45 +58,46 @@ export default function AsignacionViaje({
 
   return (
     <>
-      <div className="flex flex-col gap-1.5">
-        <label className={labelCls}>Vehículo</label>
-        <select name="vehiculoId" value={vehiculoId} onChange={(ev) => cambiar(ev.target.value, empleadoId)} className={selectCls}>
+      <Field label="Vehículo">
+        <Select name="vehiculoId" value={vehiculoId} onChange={(ev) => cambiar(ev.target.value, empleadoId)}>
           <option value="">— Sin asignar —</option>
           {vehiculos.map((v) => (
             <option key={v.id} value={v.id}>{v.patente} · {v.marca} {v.modelo}</option>
           ))}
           {vehiculos.length === 0 && <option value="" disabled>No hay vehículos cargados</option>}
-        </select>
-      </div>
+        </Select>
+      </Field>
 
-      <div className="flex flex-col gap-1.5">
-        <label className={labelCls}>Chofer</label>
-        <select name="empleadoId" value={empleadoId} onChange={(ev) => cambiar(vehiculoId, ev.target.value)} className={selectCls}>
+      <Field label="Chofer">
+        <Select name="empleadoId" value={empleadoId} onChange={(ev) => cambiar(vehiculoId, ev.target.value)}>
           <option value="">— Sin asignar —</option>
           {opcionesEmpleados.map((e) => (
             <option key={e.id} value={e.id}>{e.apellido ? `${e.apellido}, ` : ""}{e.nombre}</option>
           ))}
           {empleadoId && !opcionesEmpleados.some((e) => e.id === empleadoId) && <option value={empleadoId}>(chofer actual)</option>}
-        </select>
-      </div>
+        </Select>
+      </Field>
 
       {problemas.length > 0 && (
         <div
-          className={`sm:col-span-2 rounded-lg px-4 py-3 text-xs ${
-            hayVencidos ? "bg-red-50 text-red-700 border border-red-100" : "bg-yellow-50 text-yellow-800 border border-yellow-100"
+          role="status"
+          className={`sm:col-span-2 rounded-lg border px-4 py-3 text-xs ${
+            hayVencidos ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800"
           }`}
         >
-          <p className="font-semibold mb-1">
-            {hayVencidos ? "⚠️ Documentación vencida" : "Documentación por vencer"} — podés asignarlo igual.
+          <p className="mb-1.5 flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+            {hayVencidos ? "Documentación vencida" : "Documentación por vencer"} — podés asignarlo igual.
           </p>
-          <ul className="space-y-0.5">
+          <ul className="space-y-1">
             {problemas.map((p, i) => (
-              <li key={i}>
-                {p.entidad === "vehiculo" ? "🚛" : "👷"} {p.nombre}: {p.label} — {textoDias(p.dias)}
+              <li key={i} className="flex items-center gap-1.5">
+                {p.entidad === "vehiculo" ? <Truck className="size-3.5 shrink-0" aria-hidden /> : <User className="size-3.5 shrink-0" aria-hidden />}
+                <span>{p.nombre}: {p.label} — {textoDias(p.dias)}</span>
               </li>
             ))}
           </ul>
-          <a href="/admin/vencimientos" className="underline mt-1 inline-block">Ver vencimientos →</a>
+          <Link href="/admin/vencimientos" className="mt-2 inline-block font-medium underline underline-offset-2">Ver vencimientos →</Link>
         </div>
       )}
     </>

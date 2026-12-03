@@ -4,6 +4,11 @@ import { blobConfigurado } from "@/lib/eir";
 import { fechaAR } from "@/lib/imagen-cliente";
 import { estadoArca } from "@/lib/arca/servicio";
 import ArcaAsistente from "@/components/admin/arca-asistente";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { Pill } from "@/components/ui/pill";
+import { actionClass } from "@/components/ui/action";
+import { FormMessage } from "@/components/ui/form";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +20,7 @@ const MENSAJES: Record<string, { ok: boolean; texto: string }> = {
 };
 
 function Estado({ ok, texto }: { ok: boolean | null; texto: string }) {
-  const cls = ok === null ? "bg-gray-100 text-gray-600" : ok ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700";
-  return <span className={`text-xs font-semibold px-2 py-1 rounded ${cls}`}>{texto}</span>;
+  return <Pill tone={ok === null ? "neutral" : ok ? "success" : "danger"}>{texto}</Pill>;
 }
 
 export default async function IntegracionesPage({ searchParams }: { searchParams: Promise<{ ia?: string }> }) {
@@ -52,7 +56,7 @@ export default async function IntegracionesPage({ searchParams }: { searchParams
       accion: (
         <a
           href="/api/admin/ia/connect"
-          className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-4 py-2 rounded hover:bg-[#E8C96A] transition-colors whitespace-nowrap"
+          className={actionClass("primary", "sm", "w-full sm:w-auto")}
         >
           {activa ? "Reconectar" : "Conectar IA"}
         </a>
@@ -67,39 +71,36 @@ export default async function IntegracionesPage({ searchParams }: { searchParams
   ];
 
   return (
-    <div className="p-6 sm:p-8 max-w-3xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Integraciones</h1>
-        <p className="text-[#4A5568] text-sm mt-1">Estado de los servicios externos. Si algo falta, se arregla desde acá.</p>
-      </div>
+    <PageContainer className="max-w-4xl">
+      <PageHeader title="Integraciones" description="Estado de los servicios externos. Si algo falta, se arregla desde acá." />
       {aviso && (
-        <div className={`mb-4 text-sm rounded-lg px-4 py-3 ${aviso.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>
+        <FormMessage tone={aviso.ok ? "success" : "error"} className="mb-4">
           {aviso.texto}
-        </div>
+        </FormMessage>
       )}
-      <div className="bg-white rounded-xl border border-gray-100 divide-y divide-gray-50">
+      <Panel padded={false} className="divide-y divide-navy/5">
         {filas.map((f) => (
-          <div key={f.nombre} className="p-5 flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
-                <p className="font-semibold text-sm text-[#0F1A2E]">{f.nombre}</p>
+          <div key={f.nombre} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-navy">{f.nombre}</p>
                 <Estado ok={f.ok} texto={f.ok ? "OK" : "Falta"} />
               </div>
-              <p className="text-xs text-[#4A5568] mt-1">{f.detalle}</p>
+              <p className="mt-1 text-xs text-acero">{f.detalle}</p>
             </div>
             {f.accion}
           </div>
         ))}
-      </div>
+      </Panel>
 
-      <div className="mt-6 bg-white rounded-xl border border-gray-100 p-5">
-        <div className="flex items-center gap-2">
-          <p className="font-semibold text-sm text-[#0F1A2E]">Facturación electrónica ARCA</p>
+      <Panel className="mt-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-heading text-base font-semibold text-navy">Facturación electrónica ARCA</p>
           <Estado ok={arca.listo} texto={arca.listo ? (arca.config.ambiente === "produccion" ? "Producción" : "Homologación") : "Falta"} />
         </div>
-        <p className="text-xs text-[#4A5568] mt-1">{arcaDetalle}</p>
+        <p className="mt-1 mb-4 text-xs text-acero">{arcaDetalle}</p>
         <ArcaAsistente estado={arca} />
-      </div>
-    </div>
+      </Panel>
+    </PageContainer>
   );
 }
