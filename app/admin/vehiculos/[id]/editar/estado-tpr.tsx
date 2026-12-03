@@ -16,7 +16,9 @@ const ESTILO: Record<string, string> = {
 };
 
 /** Estado del vehículo en TPR (DocUX): se guarda al elegirlo, sin pasar por "Guardar cambios". */
-export default function EstadoTpr({ id, tpr, ultimoEir }: { id: string; tpr: string | null; ultimoEir: string | null }) {
+type Docux = { fecha: string; detalle: string | null; listado: boolean } | null;
+
+export default function EstadoTpr({ id, tpr, ultimoEir, docux }: { id: string; tpr: string | null; ultimoEir: string | null; docux?: Docux }) {
   const router = useRouter();
   const [valor, setValor] = useState(tpr ?? "");
   const [estado, setEstado] = useState<"" | "guardando" | "ok" | "error">("");
@@ -59,6 +61,12 @@ export default function EstadoTpr({ id, tpr, ultimoEir }: { id: string; tpr: str
           {estado !== "guardando" && ultimoEir && ` Último EIR en terminal: ${fechaCorta(ultimoEir)}.`}
           {estado !== "guardando" && ultimoEir && (valor === "no_va" || valor === "no_registrado") && " Ojo: tiene EIR, así que entró a la terminal."}
         </p>
+        {docux && (
+          <p className="mt-1 text-xs opacity-90">
+            {docux.listado ? "Según DocUX" : "No figura en DocUX"} ({fechaCorta(docux.fecha)})
+            {docux.detalle && `: ${docux.detalle}`}
+          </p>
+        )}
       </div>
     </div>
   );

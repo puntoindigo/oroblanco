@@ -81,7 +81,9 @@ function valorOrden(v: Vehiculo, col: Columna): string | number {
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { timeZone: "UTC" });
 
-export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Vehiculo[] }) {
+type InfoDocux = { fecha: string; sinAdmin: string[]; cambios: number } | null;
+
+export default function VehiculosClient({ vehiculos: initial, docux }: { vehiculos: Vehiculo[]; docux?: InfoDocux }) {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>(initial);
   const [q, setQ] = useState("");
   const [compania, setCompania] = useState("");
@@ -177,6 +179,21 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
           </ActionLink>
         }
       />
+
+      <p className="-mt-2 mb-4 text-xs text-acero">
+        {docux ? (
+          <>
+            Estado TPR leído de DocUX el{" "}
+            {new Date(docux.fecha).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short", timeStyle: "short" })}
+            {docux.cambios ? ` · ${docux.cambios} cambio(s)` : ""}
+            {docux.sinAdmin.length > 0 && (
+              <span className="font-medium text-amber-700"> · En DocUX y no cargados acá: {docux.sinAdmin.join(", ")}</span>
+            )}
+          </>
+        ) : (
+          "Estado TPR cargado a mano (todavía no se sincronizó con DocUX)."
+        )}
+      </p>
 
       {vehiculos.length === 0 ? (
         <EmptyState

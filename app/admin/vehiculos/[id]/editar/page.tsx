@@ -11,6 +11,8 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Pill } from "@/components/ui/pill";
 import { requireSession } from "@/lib/require-session";
 import { estadoSeguro } from "@/lib/documento-vehiculo";
+import { ultimoSyncDocux } from "@/lib/docux";
+import { normalizarPatente } from "@/lib/eir";
 import { ESTADO_VTO_COLOR, ESTADO_VTO_LABEL, estadoVencimiento, fechaCorta, labelTipo, OBLIGATORIOS, textoDias } from "@/lib/vencimientos";
 
 type Props = { params: Promise<{ id: string }> };
@@ -32,6 +34,8 @@ export default async function EditarVehiculoPage({ params }: Props) {
     },
   });
   if (!vehiculo) notFound();
+  const sync = await ultimoSyncDocux();
+  const enDocux = sync?.detalle[normalizarPatente(vehiculo.patente) ?? vehiculo.patente] ?? null;
   const { documentos, choferes, eirs, ...datos } = vehiculo;
   const seguro = estadoSeguro(documentos, vehiculo.ciaSeguro);
   const faltan = OBLIGATORIOS.vehiculo.filter((t) => !documentos.some((d) => d.tipo === t));
@@ -79,7 +83,12 @@ export default async function EditarVehiculoPage({ params }: Props) {
             </div>
           </div>
 
-          <EstadoTpr id={vehiculo.id} tpr={vehiculo.tpr} ultimoEir={eirs[0]?.fecha.toISOString() ?? null} />
+          <EstadoTpr
+            id={vehiculo.id}
+            tpr={vehiculo.tpr}
+            ultimoEir={eirs[0]?.fecha.toISOString() ?? null}
+            docux={sync ? { fecha: sync.fecha, detalle: enDocux?.detalle ?? null, listado: !!enDocux } : null}
+          />
 
           <div className="flex items-start gap-3 rounded-xl border border-navy/10 bg-white px-4 py-3 text-sm">
             <UserRound className="mt-0.5 size-5 shrink-0 text-acero" aria-hidden />
