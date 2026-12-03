@@ -22,7 +22,7 @@ type VehiculoFormData = {
   tpr?: string | null;
 };
 
-export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData }) {
+export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: VehiculoFormData; companiaPoliza?: string | null }) {
   const router = useRouter();
   const isEdit = !!vehiculo?.id;
 
@@ -133,7 +133,19 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
         </FormSection>}
 
         <FormSection title="Seguro y datos técnicos">
-          <Field label="Compañía de seguro">
+          <Field
+            label="Compañía de seguro"
+            hint={
+              companiaPoliza ? (
+                <span className="text-amber-700">
+                  La última póliza cargada es de <strong>{companiaPoliza}</strong>.{" "}
+                  <button type="button" className="underline" onClick={() => setForm({ ...form, ciaSeguro: companiaPoliza })}>
+                    Usar esa
+                  </button>
+                </span>
+              ) : undefined
+            }
+          >
             <Input
               value={form.ciaSeguro}
               onChange={(e) => setForm({ ...form, ciaSeguro: e.target.value })}

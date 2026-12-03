@@ -59,7 +59,7 @@ export default async function EditarVehiculoPage({ params }: Props) {
       />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* key: si el lector actualiza el vehículo, el form se rearma con los datos nuevos (no pisa con los viejos). */}
-        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro].join("|")} vehiculo={datos} />
+        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro].join("|")} vehiculo={datos} companiaPoliza={seguro.companiaPoliza} />
 
         <div className="space-y-5">
           <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${seguroCls}`}>
@@ -70,6 +70,12 @@ export default async function EditarVehiculoPage({ params }: Props) {
                 {seguro.compania ? `Compañía: ${seguro.compania}` : "Compañía sin cargar"}
                 {seguro.vence && ` · cubierto hasta ${fechaCorta(seguro.vence)} (${textoDias(seguro.dias)})`}
               </p>
+              {seguro.companiaPoliza && (
+                <p className="mt-1 text-xs font-medium text-amber-800">
+                  Ojo: la última póliza/recibo cargado es de {seguro.companiaPoliza}. Corregí la compañía en el
+                  formulario o cargá la póliza vigente.
+                </p>
+              )}
             </div>
           </div>
 

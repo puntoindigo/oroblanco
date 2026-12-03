@@ -12,6 +12,7 @@ import { Input, Select } from "@/components/ui/form";
 import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
 import { Pill } from "@/components/ui/pill";
 import { cn } from "@/lib/utils";
+import { claveCompania } from "@/lib/companias";
 import type { EstadoSeguro } from "@/lib/documento-vehiculo";
 
 const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success" | "warning" | "danger" }> = {
@@ -47,14 +48,9 @@ const norm = (s: string | null | undefined) =>
   (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const compacto = (s: string | null | undefined) => norm(s).replace(/\s/g, "");
 
-const companiaDe = (v: Vehiculo) => v.seguro?.compania ?? v.ciaSeguro ?? null;
+// Lo mismo que muestra la ficha: el campo "Compañía de seguro" (o la de la póliza si está vacío).
+const companiaDe = (v: Vehiculo) => v.ciaSeguro || v.seguro?.compania || null;
 
-/** Clave de compañía: ignora mayúsculas, puntos y palabras genéricas ("seguros", "s.a.", "coop"…). */
-const RELLENO = new Set(["seguros", "seguro", "compania", "cia", "de", "sa", "sau", "s", "a", "u", "coop", "cooperativa", "ltda", "limitada"]);
-function claveCompania(s: string | null): string {
-  const t = norm(s).split(" ").filter((w) => w && !RELLENO.has(w));
-  return t.join(" ") || norm(s);
-}
 
 /**
  * Búsqueda: cada palabra tiene que aparecer en algún dato del vehículo (patente, marca, modelo,
@@ -309,7 +305,14 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
                         )}
                         <span className="mt-0.5 block text-acero lg:hidden">{companiaDe(v) ?? ""}</span>
                       </td>
-                      <td className="hidden px-4 py-3 text-xs text-acero lg:table-cell">{companiaDe(v) ?? "—"}</td>
+                      <td className="hidden px-4 py-3 text-xs text-acero lg:table-cell">
+                        {companiaDe(v) ?? "—"}
+                        {v.seguro?.companiaPoliza && (
+                          <span className="block text-amber-700" title="La última póliza/recibo cargado es de otra compañía: revisá la ficha">
+                            póliza: {v.seguro.companiaPoliza}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <button
                           onClick={() => toggleActivo(v)}

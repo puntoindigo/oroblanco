@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
-import { Check, Copy, Users } from "lucide-react";
+import { Users } from "lucide-react";
+import { Copiable } from "@/components/ui/copiable";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pill } from "@/components/ui/pill";
 import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
@@ -37,30 +38,6 @@ type Empleado = {
   alias: string | null;
   _count: { viajes: number; documentos: number };
 };
-
-/** Alias o CBU con botón para copiarlo (para pegarlo en el home banking). */
-function Copiable({ etiqueta, valor }: { etiqueta: string; valor: string }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        navigator.clipboard?.writeText(valor).then(() => {
-          setOk(true);
-          setTimeout(() => setOk(false), 1500);
-        });
-      }}
-      className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded text-xs text-acero hover:text-navy focus-visible:outline-2 focus-visible:outline-oro"
-      title={`Copiar ${etiqueta}`}
-      aria-label={`Copiar ${etiqueta} ${valor}`}
-    >
-      <span className="shrink-0">{etiqueta}</span>
-      <span className="truncate font-mono">{valor}</span>
-      {ok ? <Check className="size-3 shrink-0 text-green-600" aria-hidden /> : <Copy className="size-3 shrink-0" aria-hidden />}
-      {ok && <span className="sr-only">copiado</span>}
-    </button>
-  );
-}
 
 export default function EmpleadosTable({ empleados }: { empleados: Empleado[] }) {
   const listItems = useMemo(
@@ -99,8 +76,8 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
                   )}
                   {(emp.alias || emp.cbu) && (
                     <span className="flex flex-col items-start">
-                      {emp.alias && <Copiable etiqueta="Alias" valor={emp.alias} />}
-                      {emp.cbu && <Copiable etiqueta="CBU" valor={emp.cbu} />}
+                      {emp.alias && <Copiable etiqueta="Alias" valor={emp.alias} className="mt-0.5 text-xs text-acero" />}
+                      {emp.cbu && <Copiable etiqueta="CBU" valor={emp.cbu} className="mt-0.5 text-xs text-acero" />}
                     </span>
                   )}
                 </td>

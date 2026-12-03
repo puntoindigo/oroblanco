@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { esUrlBlob, normalizarPatente } from "@/lib/eir";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
+import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 const TIPOS_ARCHIVO = ["application/pdf", "image/jpeg", "image/png"];
@@ -116,6 +117,7 @@ export async function POST(req: NextRequest) {
       });
       return { documentoId: doc.id, vehiculoId, vehiculoCreado };
     });
+    if (tipo === "seguro_vehiculo") await sincronizarCiaSeguro(resultado.vehiculoId);
     return NextResponse.json({ ok: true, ...resultado }, { status: 201 });
   } catch (e) {
     if (e instanceof Invalido) return NextResponse.json({ error: e.message }, { status: 400 });

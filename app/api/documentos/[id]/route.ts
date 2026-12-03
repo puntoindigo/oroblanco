@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { esNoEncontrado, logBorrado } from "@/lib/auditoria";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
+import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
 import { borrarArchivoBlob } from "@/lib/eir";
 
 type Params = { params: Promise<{ id: string }> };
@@ -40,6 +41,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (typeof body.nombre === "string" && body.nombre.trim()) data.nombre = body.nombre.trim().slice(0, 200);
   if ("notas" in body) data.notas = body.notas ? String(body.notas).slice(0, 2000) : null;
 
+  const antes = await prisma.documento.findUnique({ where: { id }, select: { tipo: true, vehiculoId: true } });
   let doc;
   try {
     doc = await prisma.documento.update({ where: { id }, data });
@@ -48,6 +50,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (code === "P2003") return NextResponse.json({ error: "El vehículo o empleado no existe" }, { status: 400 });
     if (code === "P2025") return NextResponse.json({ error: "No encontrado" }, { status: 404 });
     throw e;
+  }
+  if (antes?.tipo === "seguro_vehiculo" || doc.tipo === "seguro_vehiculo") {
+    await sincronizarCiaSeguro(doc.vehiculoId);
+    if (antes?.vehiculoId !== doc.vehiculoId) await sincronizarCiaSeguro(antes?.vehiculoId);
   }
   const { archivoUrl, ...publico } = doc;
   return NextResponse.json({ ...publico, tieneArchivo: !!archivoUrl });
@@ -65,6 +71,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     throw e;
   }
   logBorrado("documento", id, session.email);
+  if (doc.tipo === "seguro_vehiculo") await sincronizarCiaSeguro(doc.vehiculoId);
   // Solo se borra el archivo si ningún otro documento lo usa.
   if (doc.archivoUrl && !(await prisma.documento.count({ where: { archivoUrl: doc.archivoUrl } }))) {
     await borrarArchivoBlob(doc.archivoUrl, "documentos");

@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { extraerJSON, normalizarPatente, num, str, visionIA } from "./eir";
 import { estadoVencimiento } from "./vencimientos";
+import { mismaCompania } from "./companias";
 
 /**
  * Lectura con IA de documentos de un vehículo (póliza o recibo de seguro, VTV, cédula) y estado del
@@ -117,7 +118,10 @@ export async function leerDocVehiculo(archivo: Buffer, mediaType: string) {
 
 export type EstadoSeguro = {
   estado: "al_dia" | "por_vencer" | "vencido" | "sin_seguro";
+  /** La compañía del vehículo (campo "Compañía de seguro" de la ficha); si está vacío, la de la póliza. */
   compania: string | null;
+  /** Compañía según la última póliza/recibo cargado, si difiere de `compania` (para avisar). */
+  companiaPoliza: string | null;
   vence: string | null; // ISO
   dias: number | null;
 };
@@ -135,11 +139,12 @@ export function estadoSeguro(
     .filter((d) => d.tipo === "seguro_vehiculo" && d.vencimiento)
     .sort((a, b) => new Date(b.vencimiento!).getTime() - new Date(a.vencimiento!).getTime());
   const ult = seguros[0];
-  if (!ult) return { estado: "sin_seguro", compania: ciaSeguro, vence: null, dias: null };
+  if (!ult) return { estado: "sin_seguro", compania: ciaSeguro, companiaPoliza: null, vence: null, dias: null };
   const e = estadoVencimiento(ult.vencimiento, "seguro_vehiculo", ahora);
   return {
     estado: e.estado === "vencido" ? "vencido" : e.estado === "por_vencer" ? "por_vencer" : "al_dia",
-    compania: ult.emisor ?? ciaSeguro,
+    compania: ciaSeguro || ult.emisor || null,
+    companiaPoliza: ult.emisor && !mismaCompania(ult.emisor, ciaSeguro) ? ult.emisor : null,
     vence: new Date(ult.vencimiento!).toISOString(),
     dias: e.dias,
   };
@@ -154,4 +159,23 @@ export async function estadosSeguro(vehiculos: { id: string; ciaSeguro: string |
   const out: Record<string, EstadoSeguro> = {};
   for (const v of vehiculos) out[v.id] = estadoSeguro(docs.filter((d) => d.vehiculoId === v.id), v.ciaSeguro);
   return out;
+}
+
+/**
+ * Deja el campo "Compañía de seguro" del vehículo igual a la de su póliza/recibo más vigente (la de
+ * vencimiento más lejano con emisor). Si es la misma compañía escrita distinto, respeta lo que había.
+ * Se llama cada vez que se carga, edita o borra un documento de seguro del vehículo.
+ */
+export async function sincronizarCiaSeguro(vehiculoId: string | null | undefined): Promise<void> {
+  if (!vehiculoId) return;
+  const [v, ult] = await Promise.all([
+    prisma.vehiculo.findUnique({ where: { id: vehiculoId }, select: { ciaSeguro: true } }),
+    prisma.documento.findFirst({
+      where: { vehiculoId, tipo: "seguro_vehiculo", vencimiento: { not: null }, emisor: { not: null } },
+      orderBy: { vencimiento: "desc" },
+      select: { emisor: true },
+    }),
+  ]);
+  if (!v || !ult?.emisor || (v.ciaSeguro && mismaCompania(v.ciaSeguro, ult.emisor))) return;
+  await prisma.vehiculo.update({ where: { id: vehiculoId }, data: { ciaSeguro: ult.emisor } });
 }

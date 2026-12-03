@@ -6,6 +6,7 @@ import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import LiquidacionAcciones from "./acciones";
+import { Copiable } from "@/components/ui/copiable";
 import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
@@ -111,12 +112,12 @@ export default async function LiquidacionPage({ params }: { params: Promise<{ id
           )}
           {liq.empleado.alias && (
             <p>
-              <span className="text-acero">Alias:</span> <span className="font-mono">{liq.empleado.alias}</span>
+              <span className="text-acero">Alias:</span> <Copiable valor={liq.empleado.alias} className="font-semibold text-navy" />
             </p>
           )}
           {liq.empleado.cbu && (
             <p>
-              <span className="text-acero">CBU/CVU:</span> <span className="font-mono">{liq.empleado.cbu}</span>
+              <span className="text-acero">CBU/CVU:</span> <Copiable valor={liq.empleado.cbu} className="text-navy" />
             </p>
           )}
           {liq.empleado.legajo && (

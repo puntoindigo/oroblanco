@@ -7,6 +7,7 @@ import { crearEirAdmin } from "@/lib/eir-crear";
 import { crearPesadaDesdeOCR, ocrPesada } from "@/lib/pesada";
 import { leerDocumento, nombreDocumento, textoBusqueda, TIPOS_DERIVADOS, TIPOS_VEHICULO_DOC, vincularLectura } from "@/lib/documento-ia";
 import { parseFechaDoc } from "@/lib/vencimientos";
+import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
 
 export const maxDuration = 120;
 
@@ -74,7 +75,6 @@ export async function POST(req: NextRequest) {
       if (v?.anio) data.anio = v.anio;
       if (v?.motor) data.motor = v.motor;
       if (v?.chasis) data.chasis = v.chasis;
-      if (l.tipo === "seguro_vehiculo" && l.emisor) data.ciaSeguro = l.emisor;
       if (Object.keys(data).length) await tx.vehiculo.update({ where: { id: vehiculoId }, data });
     }
     return tx.documento.create({
@@ -98,6 +98,7 @@ export async function POST(req: NextRequest) {
       },
     });
   });
+  if (doc.tipo === "seguro_vehiculo") await sincronizarCiaSeguro(doc.vehiculoId);
 
   const { archivoUrl: _u, ...publico } = doc;
   void _u;
