@@ -68,6 +68,8 @@ export const ESTADO_VIAJE_LABELS: Record<string, string> = {
   PRESUPUESTO: "Presupuesto",
   PENDIENTE: "Pendiente",
   EN_CURSO: "En curso",
+  EN_TPR: "En TPR",
+  EIR_RECIBIDO: "EIR recibido",
   FACTURADO: "Facturado",
   COBRADO: "Cobrado",
   CANCELADO: "Cancelado",
@@ -77,7 +79,21 @@ export const ESTADO_VIAJE_COLORS: Record<string, string> = {
   PRESUPUESTO: "bg-gray-100 text-gray-700",
   PENDIENTE: "bg-yellow-100 text-yellow-800",
   EN_CURSO: "bg-blue-100 text-blue-800",
+  EN_TPR: "bg-cyan-100 text-cyan-800",
+  EIR_RECIBIDO: "bg-indigo-100 text-indigo-800",
   FACTURADO: "bg-purple-100 text-purple-800",
   COBRADO: "bg-green-100 text-green-800",
   CANCELADO: "bg-red-100 text-red-700",
 };
+
+export const MOVIMIENTO_EIR_LABELS: Record<string, string> = {
+  ENTREGA_LLENO: "Entrega lleno",
+  RECEPCION_LLENO: "Recepción lleno",
+  ENTREGA_VACIO: "Entrega vacío",
+  RECEPCION_VACIO: "Recepción vacío",
+  OTRO: "Otro",
+};
+
+export const TIPOS_CONTENEDOR = ["20DV", "40DV", "40HC", "20RF", "40RH", "HK40", "20OT", "40OT", "20FR", "40FR"];
+
+export const ARMADORES = ["MAERSK", "MSC", "HAPAG-LLOYD", "CMA CGM", "COSCO", "ONE", "EVERGREEN", "HMM", "ZIM", "PIL"];

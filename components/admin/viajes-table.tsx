@@ -27,6 +27,8 @@ const ESTADOS_FILTER = [
   { value: "PRESUPUESTO", label: "Presupuesto" },
   { value: "PENDIENTE", label: "Pendiente" },
   { value: "EN_CURSO", label: "En curso" },
+  { value: "EN_TPR", label: "En TPR" },
+  { value: "EIR_RECIBIDO", label: "EIR recibido" },
   { value: "FACTURADO", label: "Facturado" },
   { value: "COBRADO", label: "Cobrado" },
   { value: "CANCELADO", label: "Cancelado" },

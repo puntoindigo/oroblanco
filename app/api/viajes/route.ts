@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { nuevoTrackingToken } from "@/lib/tracking";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -11,6 +12,7 @@ export async function POST(req: NextRequest) {
     fecha, fechaSolicitud, origen, destino, tipoCarga,
     pesoVgm, tara, cliente, empresa, clienteEmail, clienteTel,
     precio, precioConIva, notas, nroRemito, estado, vehiculoId, mensaje, clienteId,
+    contenedorNum, tipoContenedor, booking, armador, buque, voyageNum,
   } = body;
 
   const viaje = await prisma.viaje.create({
@@ -34,6 +36,13 @@ export async function POST(req: NextRequest) {
       vehiculoId: vehiculoId || null,
       mensaje: mensaje || null,
       clienteId: clienteId || null,
+      contenedorNum: contenedorNum ? String(contenedorNum).toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null,
+      tipoContenedor: tipoContenedor || null,
+      booking: booking || null,
+      armador: armador ? String(armador).toUpperCase() : null,
+      buque: buque || null,
+      voyageNum: voyageNum || null,
+      trackingToken: nuevoTrackingToken(),
     },
   });
 

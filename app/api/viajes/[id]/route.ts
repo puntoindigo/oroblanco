@@ -33,6 +33,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(body.vehiculoId !== undefined && { vehiculoId: body.vehiculoId || null }),
       ...(body.mensaje !== undefined && { mensaje: body.mensaje || null }),
       ...(body.clienteId !== undefined && { clienteId: body.clienteId || null }),
+      ...(body.contenedorNum !== undefined && {
+        contenedorNum: body.contenedorNum ? String(body.contenedorNum).toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null,
+      }),
+      ...(body.tipoContenedor !== undefined && { tipoContenedor: body.tipoContenedor || null }),
+      ...(body.booking !== undefined && { booking: body.booking || null }),
+      ...(body.armador !== undefined && { armador: body.armador ? String(body.armador).toUpperCase() : null }),
+      ...(body.buque !== undefined && { buque: body.buque || null }),
+      ...(body.voyageNum !== undefined && { voyageNum: body.voyageNum || null }),
     },
   });
 

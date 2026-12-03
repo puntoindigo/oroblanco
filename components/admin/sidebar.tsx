@@ -10,6 +10,8 @@ const NAV = [
   { href: "/admin", label: "Panel de control", icon: "📊", key: "H" },
   { href: "/admin/viajes", label: "Viajes", icon: "🚛", key: "V" },
   { href: "/admin/vehiculos", label: "Vehículos", icon: "🚐", key: "Q" },
+  { href: "/admin/eirs", label: "EIRs", icon: "📦", key: "I" },
+  { href: "/admin/tpr", label: "Buques TPR", icon: "🚢", key: "T" },
   { href: "/admin/gastos", label: "Gastos", icon: "💸", key: "G" },
   { href: "/admin/facturas", label: "Facturas", icon: "🧾", key: "F" },
   { href: "/admin/clientes", label: "Clientes", icon: "👤", key: "C" },
@@ -17,6 +19,7 @@ const NAV = [
   { href: "/admin/pagos", label: "Pagos / Cheques", icon: "💳", key: "P" },
   { href: "/admin/documentos", label: "Documentos", icon: "📂", key: "D" },
   { href: "/admin/usuarios", label: "Usuarios", icon: "👥", key: "U" },
+  { href: "/admin/integraciones", label: "Integraciones", icon: "🔌", key: "" },
 ];
 
 export default function AdminSidebar({

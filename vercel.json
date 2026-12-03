@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "tpr-buques-sync": {
+      "schedule": "0 */6 * * *",
+      "timezone": "America/Argentina/Buenos_Aires",
+      "jitter": 15,
+      "path": "/api/tpr/buques/sync",
+      "requestMethod": "GET"
+    }
+  }
+}

@@ -12,6 +12,8 @@ enum EstadoViaje {
   PRESUPUESTO
   PENDIENTE
   EN_CURSO
+  EN_TPR
+  EIR_RECIBIDO
   FACTURADO
   COBRADO
   CANCELADO
@@ -83,13 +85,13 @@ model Vehiculo {
 }
 
 model Viaje {
-  id             String      @id @default(cuid())
-  estado         EstadoViaje @default(PRESUPUESTO)
+  id             String            @id @default(cuid())
+  estado         EstadoViaje       @default(PRESUPUESTO)
   fecha          DateTime?
   fechaSolicitud DateTime?
   origen         String
   destino        String
-  tipoCarga      String      @default("Carga General")
+  tipoCarga      String            @default("Carga General")
   pesoVgm        Float?
   tara           Float?
   kms            Float?
@@ -98,23 +100,37 @@ model Viaje {
   clienteEmail   String?
   clienteTel     String?
   precio         Float?
-  precioConIva   Boolean     @default(true)
+  precioConIva   Boolean           @default(true)
   nroRemito      String?
   mensaje        String?
   notas          String?
   vehiculoId     String?
-  vehiculo       Vehiculo?   @relation(fields: [vehiculoId], references: [id])
+  vehiculo       Vehiculo?         @relation(fields: [vehiculoId], references: [id])
   clienteId      String?
-  clienteRel     Cliente?    @relation(fields: [clienteId], references: [id])
+  clienteRel     Cliente?          @relation(fields: [clienteId], references: [id])
   empleadoId     String?
-  empleado       Empleado?   @relation(fields: [empleadoId], references: [id])
+  empleado       Empleado?         @relation(fields: [empleadoId], references: [id])
   gastos         Gasto[]
   facturas       Factura[]
   documentos     Documento[]
   utmSource      String?
   utmCampaign    String?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  // Contenedor / puerto (TPR)
+  contenedorNum  String?
+  tipoContenedor String? // HK40, 20DV, 40HC, etc.
+  booking        String?
+  armador        String? // MAERSK, MSC, HAPAG-LLOYD, etc.
+  buque          String?
+  voyageNum      String?
+  eirs           EIR[]
+  // GPS: token del link del chofer (/chofer/[token]) + última posición conocida
+  trackingToken  String?           @unique
+  ubicacionLat   Float?
+  ubicacionLng   Float?
+  ubicacionAt    DateTime?
+  ubicaciones    UbicacionChofer[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 }
 
 model Gasto {
@@ -188,7 +204,7 @@ model PagoFactura {
 
 model Documento {
   id         String    @id @default(cuid())
-  tipo       String    // seguro_vehiculo | recibo_sueldo | gasto_combustible | comprobante_pago | otro
+  tipo       String // seguro_vehiculo | recibo_sueldo | gasto_combustible | comprobante_pago | otro
   nombre     String
   url        String?
   fecha      DateTime?
@@ -201,4 +217,76 @@ model Documento {
   viaje      Viaje?    @relation(fields: [viajeId], references: [id])
   notas      String?
   createdAt  DateTime  @default(now())
+}
+
+// Equipment Interchange Receipt: comprobante de entrega/recepción de contenedor en terminal.
+model EIR {
+  id             String   @id @default(cuid())
+  numeroEIR      String?  @unique // opcional: el OCR del chofer puede no leerlo
+  fecha          DateTime
+  movimiento     String // ENTREGA_LLENO / RECEPCION_LLENO / ENTREGA_VACIO / RECEPCION_VACIO / OTRO
+  contenedorNum  String?
+  tipoContenedor String?
+  tara           Float?
+  mgw            Float?
+  armador        String?
+  buque          String?
+  voyageNum      String?
+  booking        String?
+  destino        String?
+  mercaderia     String?
+  precintos      String?
+  observaciones  String?
+  camionPatente  String?
+  choferNombre   String?
+  archivoUrl     String? // foto original en Vercel Blob
+  ocrRaw         Json? // respuesta raw del gateway de visión
+  origen         String   @default("admin") // admin | chofer
+  revisado       Boolean  @default(false) // false = cargado por OCR sin revisar
+  viajeId        String?
+  viaje          Viaje?   @relation(fields: [viajeId], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([viajeId])
+  @@index([contenedorNum])
+}
+
+// Escalas de buques en Terminal Puerto Rosario (scrapeado de TPR Online, público).
+model BuqueTPR {
+  id                 String    @id @default(cuid())
+  escala             Int       @unique
+  nombre             String
+  viaje              String? // voyage, último token de la columna "Viaje"
+  servicio           String?
+  eta                DateTime?
+  ets                DateTime?
+  aperturaStacking   DateTime?
+  cierreStacking     DateTime?
+  vencimientoForzoso DateTime?
+  estado             String // Programado / Operando / Terminado
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+// Recorrido GPS del chofer durante un viaje.
+model UbicacionChofer {
+  id        String   @id @default(cuid())
+  viajeId   String
+  viaje     Viaje    @relation(fields: [viajeId], references: [id], onDelete: Cascade)
+  lat       Float
+  lng       Float
+  precision Float? // metros (coords.accuracy)
+  timestamp DateTime @default(now())
+
+  @@index([viajeId, timestamp])
+}
+
+// Credenciales provisionadas desde el propio admin (ej. clave del gateway IA vía /admin/integraciones).
+// `valor` va cifrado con AES-256-GCM (clave derivada de PI_SESSION_SECRET), nunca en texto plano.
+model ConfigSecreto {
+  clave     String   @id
+  valor     String
+  meta      Json?
+  updatedAt DateTime @updatedAt
 }

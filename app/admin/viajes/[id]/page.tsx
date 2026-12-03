@@ -1,6 +1,10 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import ViajeForm from "@/components/admin/viaje-form";
+import GpsMap from "@/components/admin/gps-map";
+import { MOVIMIENTO_EIR_LABELS } from "@/lib/constants";
+import { fechaAR } from "@/lib/imagen-cliente";
 
 export default async function EditarViajePage({
   params,
@@ -8,7 +12,7 @@ export default async function EditarViajePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [viaje, vehiculos, facturasVinculadas, facturasDisponibles] = await Promise.all([
+  const [viaje, vehiculos, facturasVinculadas, facturasDisponibles, eirs] = await Promise.all([
     prisma.viaje.findUnique({ where: { id }, include: { clienteRel: { select: { nombre: true, empresa: true } } } }),
     prisma.vehiculo.findMany({
       where: { activo: true },
@@ -26,6 +30,11 @@ export default async function EditarViajePage({
       orderBy: { fecha: "desc" },
       take: 200,
     }),
+    prisma.eIR.findMany({
+      where: { viajeId: id },
+      select: { id: true, numeroEIR: true, fecha: true, movimiento: true, contenedorNum: true, revisado: true },
+      orderBy: { fecha: "desc" },
+    }),
   ]);
   if (!viaje) notFound();
 
@@ -38,6 +47,51 @@ export default async function EditarViajePage({
         </p>
       </div>
       <ViajeForm viaje={viaje} vehiculos={vehiculos} facturasVinculadas={facturasVinculadas} facturasDisponibles={facturasDisponibles} />
+
+      <div className="mt-6 space-y-6 max-w-2xl">
+        {/* EIRs del viaje */}
+        <section className="bg-white rounded-xl border border-gray-100 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">EIRs del viaje</p>
+            <Link
+              href={`/admin/eirs/nuevo?viajeId=${viaje.id}`}
+              className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-3 py-1.5 rounded hover:bg-[#E8C96A] transition-colors"
+            >
+              + Cargar EIR
+            </Link>
+          </div>
+          {eirs.length === 0 ? (
+            <p className="text-xs text-[#4A5568]">Todavía no hay EIRs cargados para este viaje.</p>
+          ) : (
+            <ul className="divide-y divide-gray-50">
+              {eirs.map((e) => (
+                <li key={e.id}>
+                  <Link
+                    href={`/admin/eirs/${e.id}`}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm hover:bg-gray-50 rounded px-1 -mx-1"
+                  >
+                    <span className="text-[#4A5568] text-xs w-32">{fechaAR(e.fecha)}</span>
+                    <span className="font-mono text-[#0F1A2E]">{e.contenedorNum ?? "—"}</span>
+                    <span className="text-xs text-[#4A5568]">{MOVIMIENTO_EIR_LABELS[e.movimiento] ?? e.movimiento}</span>
+                    <span className="text-xs text-[#4A5568]">{e.numeroEIR ? `EIR ${e.numeroEIR}` : "sin nro."}</span>
+                    {!e.revisado && (
+                      <span className="ml-auto text-[10px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
+                        sin revisar
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* GPS */}
+        <section className="bg-white rounded-xl border border-gray-100 p-5">
+          <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider mb-3">Seguimiento GPS</p>
+          <GpsMap viajeId={viaje.id} />
+        </section>
+      </div>
     </div>
   );
 }

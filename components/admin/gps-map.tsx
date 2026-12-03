@@ -1,0 +1,180 @@
+"use client";
+
+import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
+import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
+import { fechaAR } from "@/lib/imagen-cliente";
+
+type Punto = { lat: number; lng: number; precision: number | null; timestamp: string };
+type GpsData = {
+  actual: { lat: number; lng: number; at: string | null } | null;
+  recorrido: Punto[];
+  linkChofer: string | null;
+};
+
+const POLL_MS = 30_000;
+
+function haceTexto(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (min < 1) return "hace menos de 1 min";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `hace ${h} h ${min % 60} min` : `hace ${Math.floor(h / 24)} días`;
+}
+
+export default function GpsMap({ viajeId }: { viajeId: string }) {
+  const contRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const capaRef = useRef<LayerGroup | null>(null);
+  const centradoRef = useRef(false);
+  const [data, setData] = useState<GpsData | null>(null);
+  const [error, setError] = useState("");
+  const [copiado, setCopiado] = useState(false);
+
+  // Polling de la posición
+  useEffect(() => {
+    let vivo = true;
+    async function cargar() {
+      try {
+        const res = await fetch(`/api/gps/${viajeId}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`Error ${res.status}`);
+        const d = (await res.json()) as GpsData;
+        if (vivo) {
+          setData(d);
+          setError("");
+        }
+      } catch (e) {
+        if (vivo) setError(e instanceof Error ? e.message : "Error al cargar la ubicación");
+      }
+    }
+    cargar();
+    const id = setInterval(cargar, POLL_MS);
+    return () => {
+      vivo = false;
+      clearInterval(id);
+    };
+  }, [viajeId]);
+
+  const hayPosicion = !!data?.actual || (data?.recorrido.length ?? 0) > 0;
+
+  // Dibujo del mapa (Leaflet se importa en el cliente para evitar SSR)
+  useEffect(() => {
+    if (!hayPosicion || !data || !contRef.current) return;
+    let cancelado = false;
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (cancelado || !contRef.current) return;
+      if (!mapRef.current) {
+        mapRef.current = L.map(contRef.current, { zoomControl: true });
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        }).addTo(mapRef.current);
+        capaRef.current = L.layerGroup().addTo(mapRef.current);
+      }
+      const map = mapRef.current;
+      const capa = capaRef.current!;
+      capa.clearLayers();
+      const linea = data.recorrido.map((p) => [p.lat, p.lng] as [number, number]);
+      if (linea.length > 1) L.polyline(linea, { color: "#1E3A5F", weight: 4, opacity: 0.8 }).addTo(capa);
+      const actual = data.actual ?? data.recorrido.at(-1) ?? null;
+      let marcador: CircleMarker | null = null;
+      if (actual) {
+        marcador = L.circleMarker([actual.lat, actual.lng], {
+          radius: 9,
+          color: "#0F1A2E",
+          weight: 3,
+          fillColor: "#C9A84C",
+          fillOpacity: 1,
+        }).addTo(capa);
+      }
+      if (!centradoRef.current) {
+        if (linea.length > 1) map.fitBounds(L.latLngBounds(linea), { padding: [30, 30], maxZoom: 15 });
+        else if (marcador) map.setView(marcador.getLatLng(), 14);
+        centradoRef.current = true;
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [data, hayPosicion]);
+
+  // Limpieza del mapa al desmontar
+  useEffect(() => {
+    return () => {
+      mapRef.current?.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  const ultimaAt = data?.actual?.at ?? data?.recorrido.at(-1)?.timestamp ?? null;
+  const link = data?.linkChofer ?? null;
+
+  async function copiar() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      /* sin permiso de portapapeles */
+    }
+  }
+
+  const textoWa = link
+    ? `Hola! Abrí este link para compartir tu ubicación y subir la foto del EIR de este viaje: ${link}`
+    : "";
+
+  return (
+    <div className="space-y-3">
+      {link && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <input
+            readOnly
+            value={link}
+            onFocus={(e) => e.currentTarget.select()}
+            className="flex-1 border border-gray-200 rounded px-3 py-2 text-xs text-[#0F1A2E] bg-gray-50 font-mono"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={copiar}
+              className="text-xs border border-gray-200 bg-white text-[#4A5568] px-3 py-2 rounded hover:bg-gray-50 transition-colors"
+            >
+              {copiado ? "¡Copiado!" : "Copiar"}
+            </button>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(textoWa)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs bg-[#25D366] text-white font-semibold px-3 py-2 rounded hover:opacity-90 transition-opacity"
+            >
+              Enviar por WhatsApp
+            </a>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="text-red-500 text-xs">{error}</p>}
+
+      {data && !hayPosicion && (
+        <p className="text-sm text-[#4A5568] border border-dashed border-gray-200 rounded-lg p-6 text-center">
+          El chofer todavía no compartió ubicación.
+        </p>
+      )}
+      {!data && !error && <p className="text-xs text-[#4A5568]">Cargando ubicación…</p>}
+
+      {hayPosicion && (
+        <>
+          <div ref={contRef} className="h-80 w-full rounded-lg border border-gray-100 relative z-0 isolate" />
+          {ultimaAt && (
+            <p className="text-xs text-[#4A5568]">
+              Última posición: {fechaAR(ultimaAt)} ({haceTexto(ultimaAt)}) · {data?.recorrido.length ?? 0} puntos
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

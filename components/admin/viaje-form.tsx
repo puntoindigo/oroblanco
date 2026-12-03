@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { PROVINCIAS, TIPOS_CARGA } from "@/lib/constants";
+import { ARMADORES, PROVINCIAS, TIPOS_CARGA, TIPOS_CONTENEDOR } from "@/lib/constants";
 import ClienteCombobox from "@/components/admin/cliente-combobox";
 
 type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string };
@@ -26,12 +26,20 @@ type ViajeData = {
   nroRemito: string | null;
   estado: string;
   vehiculoId: string | null;
+  contenedorNum?: string | null;
+  tipoContenedor?: string | null;
+  booking?: string | null;
+  armador?: string | null;
+  buque?: string | null;
+  voyageNum?: string | null;
 };
 
 const ESTADOS = [
   { value: "PRESUPUESTO", label: "Presupuesto" },
   { value: "PENDIENTE", label: "Pendiente" },
   { value: "EN_CURSO", label: "En curso" },
+  { value: "EN_TPR", label: "En TPR" },
+  { value: "EIR_RECIBIDO", label: "EIR recibido" },
   { value: "FACTURADO", label: "Facturado" },
   { value: "COBRADO", label: "Cobrado" },
   { value: "CANCELADO", label: "Cancelado" },
@@ -254,6 +262,23 @@ export default function ViajeForm({
             </select>
           </div>
 
+          {/* Contenedor / puerto */}
+          <div className="sm:col-span-2 pt-2 border-t border-gray-50">
+            <p className="text-xs font-semibold text-[#4A5568] uppercase tracking-wider">Contenedor / puerto</p>
+          </div>
+          <Field label="Nro. contenedor" name="contenedorNum" placeholder="MSKU1234567" defaultValue={viaje?.contenedorNum ?? ""} />
+          <Field label="Tipo contenedor" name="tipoContenedor" placeholder="40HC" list="tipos-contenedor" defaultValue={viaje?.tipoContenedor ?? ""} />
+          <Field label="Booking" name="booking" defaultValue={viaje?.booking ?? ""} />
+          <Field label="Armador" name="armador" placeholder="MAERSK" list="armadores" defaultValue={viaje?.armador ?? ""} />
+          <Field label="Buque" name="buque" placeholder="MSC RUTH F" defaultValue={viaje?.buque ?? ""} />
+          <Field label="Viaje (voyage)" name="voyageNum" placeholder="LP649R" defaultValue={viaje?.voyageNum ?? ""} />
+          <datalist id="tipos-contenedor">
+            {TIPOS_CONTENEDOR.map((t) => <option key={t} value={t} />)}
+          </datalist>
+          <datalist id="armadores">
+            {ARMADORES.map((a) => <option key={a} value={a} />)}
+          </datalist>
+
           {/* Notas */}
           <div className="sm:col-span-2 flex flex-col gap-1.5">
             <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Notas internas</label>
@@ -358,15 +383,15 @@ export default function ViajeForm({
   );
 }
 
-function Field({ label, name, required, placeholder, type = "text", defaultValue }: {
+function Field({ label, name, required, placeholder, type = "text", defaultValue, list }: {
   label: string; name: string; required?: boolean;
-  placeholder?: string; type?: string; defaultValue?: string;
+  placeholder?: string; type?: string; defaultValue?: string; list?: string;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">{label}</label>
       <input
-        name={name} type={type} required={required} placeholder={placeholder} defaultValue={defaultValue}
+        name={name} type={type} required={required} placeholder={placeholder} defaultValue={defaultValue} list={list}
         className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400"
       />
     </div>

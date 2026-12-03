@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/session";
+import { dataEIRDesdeBody } from "@/lib/eir";
+import { marcarEirRecibido } from "@/lib/tracking";
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function GET(_req: NextRequest, { params }: Params) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+
+  const { id } = await params;
+  const eir = await prisma.eIR.findUnique({
+    where: { id },
+    include: { viaje: { select: { id: true, origen: true, destino: true, cliente: true, estado: true, contenedorNum: true } } },
+  });
+  if (!eir) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  return NextResponse.json(eir);
+}
+
+export async function PUT(req: NextRequest, { params }: Params) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+
+  const { id } = await params;
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+
+  // Por defecto, editar desde el admin cuenta como revisión.
+  const data = dataEIRDesdeBody({ revisado: true, ...body });
+  try {
+    const eir = await prisma.eIR.update({ where: { id }, data });
+    if (eir.viajeId && "viajeId" in body) await marcarEirRecibido(eir.viajeId);
+    return NextResponse.json(eir);
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError) {
+      if (e.code === "P2025") return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+      if (e.code === "P2002") return NextResponse.json({ error: "Ya existe un EIR con ese número" }, { status: 409 });
+      if (e.code === "P2003") return NextResponse.json({ error: "El viaje no existe" }, { status: 400 });
+    }
+    throw e;
+  }
+}
+
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+
+  const { id } = await params;
+  await prisma.eIR.delete({ where: { id } }).catch(() => null);
+  return NextResponse.json({ ok: true });
+}
