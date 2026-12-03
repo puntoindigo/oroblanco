@@ -201,11 +201,27 @@ async function emitirFacturaSinCandado(viajeId: string, opts: { forzar: boolean 
     caeVencimiento: deYyyymmdd(r.caeVto),
     arcaAmbiente: p.ambiente,
     arcaRespuesta: respuesta,
+    origen: "arca-emision",
     viajeId,
   };
-  // CAE ya otorgado: se guarda sí o sí (upsert por la clave única del comprobante).
-  const factura = await prisma.factura.upsert({
-    where: { movimiento_puntoVenta_numero: { movimiento: "emitida", puntoVenta: data.puntoVenta, numero: data.numero } },
+  // CAE ya otorgado: se guarda sí o sí. En ARCA el número es único por tipo y punto de venta, así que
+  // si ya hay un registro de ese comprobante (aunque con otro formato de CUIT) se actualiza ese.
+  const previa = await prisma.factura.findFirst({
+    where: { movimiento: "emitida", tipo: data.tipo, puntoVenta: data.puntoVenta, numero: data.numero },
+    select: { id: true },
+  });
+  const factura = previa
+    ? await prisma.factura.update({ where: { id: previa.id }, data })
+    : await prisma.factura.upsert({
+    where: {
+      movimiento_tipo_puntoVenta_numero_cuit: {
+        movimiento: "emitida",
+        tipo: data.tipo,
+        puntoVenta: data.puntoVenta,
+        numero: data.numero,
+        cuit: data.cuit,
+      },
+    },
     create: data,
     update: data,
   });

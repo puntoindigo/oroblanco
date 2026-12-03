@@ -2,7 +2,7 @@
 import { EMPRESA } from "./crypto";
 import { URLS, type Ambiente } from "./config";
 import type { TA } from "./wsaa";
-import { esc, mensajes, soapFault, tag, type MsgArca } from "./xml";
+import { esc, mensajes, soapFault, tag, unesc, type MsgArca } from "./xml";
 
 const NS = "http://ar.gov.afip.dif.FEV1/";
 
@@ -114,4 +114,100 @@ export function parsearFECAESolicitar(xml: string): RespuestaCAE {
 export async function solicitarCAE(ambiente: Ambiente, ta: TA, s: SolicitudCAE): Promise<RespuestaCAE & { xml: string }> {
   const xml = await llamar(ambiente, "FECAESolicitar", armarFECAESolicitar(ta, s));
   return { ...parsearFECAESolicitar(xml), xml };
+}
+
+/** Comprobante tal como lo devuelve FECompConsultar (solo lectura). */
+export type ComprobanteConsultado = {
+  cbteTipo: number;
+  ptoVta: number;
+  numero: number;
+  concepto: number;
+  docTipo: number;
+  docNro: string;
+  fecha: string; // yyyymmdd
+  neto: number;
+  noGravado: number;
+  exento: number;
+  tributos: number;
+  iva: number;
+  total: number;
+  monId: string;
+  monCotiz: number;
+  cae: string | null; // CodAutorizacion
+  caeVto: string | null; // yyyymmdd
+  resultado: string;
+};
+
+export type RespuestaConsulta = {
+  comprobante: ComprobanteConsultado | null;
+  /** true cuando ARCA dice que el comprobante no existe (error 602). */
+  inexistente: boolean;
+  errores: MsgArca[];
+};
+
+export function armarFECompConsultar(ta: TA, ptoVta: number, cbteTipo: number, numero: number): string {
+  return (
+    `${auth(ta)}<ar:FeCompConsReq>` +
+    `<ar:CbteTipo>${esc(cbteTipo)}</ar:CbteTipo><ar:CbteNro>${esc(numero)}</ar:CbteNro><ar:PtoVta>${esc(ptoVta)}</ar:PtoVta>` +
+    `</ar:FeCompConsReq>`
+  );
+}
+
+const numeroXml = (v: string | null) => {
+  const n = Number(v ?? "");
+  return Number.isFinite(n) ? n : 0;
+};
+const entero = (v: string | null) => {
+  const n = Number(v ?? "");
+  return Number.isInteger(n) ? n : 0;
+};
+
+export function parsearFECompConsultar(xml: string): RespuestaConsulta {
+  const errores = mensajes(tag(xml, "Errors"), "Err");
+  const r = tag(xml, "ResultGet");
+  if (!r) {
+    return { comprobante: null, inexistente: errores.some((e) => e.code === "602"), errores };
+  }
+  const cae = tag(r, "CodAutorizacion");
+  const fch = tag(r, "CbteFch") ?? "";
+  const vto = tag(r, "FchVto") ?? "";
+  return {
+    comprobante: {
+      cbteTipo: entero(tag(r, "CbteTipo")),
+      ptoVta: entero(tag(r, "PtoVta")),
+      numero: entero(tag(r, "CbteDesde")),
+      concepto: entero(tag(r, "Concepto")),
+      docTipo: entero(tag(r, "DocTipo")),
+      docNro: (tag(r, "DocNro") ?? "").replace(/\D/g, "").slice(0, 20),
+      fecha: /^\d{8}$/.test(fch) ? fch : "",
+      neto: numeroXml(tag(r, "ImpNeto")),
+      noGravado: numeroXml(tag(r, "ImpTotConc")),
+      exento: numeroXml(tag(r, "ImpOpEx")),
+      tributos: numeroXml(tag(r, "ImpTrib")),
+      iva: numeroXml(tag(r, "ImpIVA")),
+      total: numeroXml(tag(r, "ImpTotal")),
+      monId: unesc(tag(r, "MonId") ?? "PES").slice(0, 5),
+      monCotiz: numeroXml(tag(r, "MonCotiz")) || 1,
+      cae: cae && /^\d+$/.test(cae) ? cae : null,
+      caeVto: /^\d{8}$/.test(vto) ? vto : null,
+      resultado: tag(r, "Resultado") ?? "",
+    },
+    inexistente: false,
+    errores,
+  };
+}
+
+/** FECompConsultar: trae un comprobante ya autorizado. Solo lectura, no emite nada. */
+export async function consultarComprobante(
+  ambiente: Ambiente,
+  ta: TA,
+  ptoVta: number,
+  cbteTipo: number,
+  numero: number
+): Promise<RespuestaConsulta> {
+  if (![ptoVta, cbteTipo, numero].every((n) => Number.isInteger(n) && n > 0 && n < 1e9)) {
+    throw new Error("FECompConsultar: parámetros inválidos");
+  }
+  const xml = await llamar(ambiente, "FECompConsultar", armarFECompConsultar(ta, ptoVta, cbteTipo, numero));
+  return parsearFECompConsultar(xml);
 }

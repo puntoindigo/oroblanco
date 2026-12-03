@@ -40,6 +40,7 @@ export default function ChoferClient({
   const [estado, setEstado] = useState("");
   const [errorGps, setErrorGps] = useState("");
   const [ultimoEnvio, setUltimoEnvio] = useState<Date | null>(null);
+  const [enTerminal, setEnTerminal] = useState(false);
   const watchRef = useRef<number | null>(null);
   const ultimoEnvioRef = useRef(0);
   const enviandoRef = useRef(false);
@@ -70,6 +71,8 @@ export default function ChoferClient({
         return;
       }
       if (!res.ok) throw new Error();
+      const data = (await res.json().catch(() => ({}))) as { enTerminal?: unknown };
+      setEnTerminal(data.enTerminal === true);
       ultimoEnvioRef.current = ahora;
       setUltimoEnvio(new Date(ahora));
       setEstado("Compartiendo ubicación");
@@ -112,6 +115,7 @@ export default function ChoferClient({
     wakeRef.current = null;
     setCompartiendo(false);
     setEstado("");
+    setEnTerminal(false);
   }
 
   // El wake lock se pierde al minimizar: pedirlo de nuevo al volver.
@@ -206,6 +210,13 @@ export default function ChoferClient({
         </div>
         {contenedor && <div className="text-[#C9A84C] font-mono text-sm mt-1">Contenedor {contenedor}</div>}
       </div>
+
+      {enTerminal && (
+        <div role="status" aria-live="polite" className="bg-[#C9A84C] text-[#0F1A2E] rounded-xl p-4 font-bold text-lg leading-snug">
+          🏁 Estás en la terminal TPR — acordate de subir el EIR
+          <p className="font-normal text-sm mt-1">Usá el botón &quot;Subir foto del EIR&quot; de abajo apenas te lo entreguen.</p>
+        </div>
+      )}
 
       {/* GPS */}
       <section className="bg-white/5 border border-white/10 rounded-xl p-4">

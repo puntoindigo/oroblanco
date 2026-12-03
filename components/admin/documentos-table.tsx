@@ -3,6 +3,10 @@
 import { useMemo } from "react";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
+import { FolderOpen } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Pill } from "@/components/ui/pill";
+import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
 import { ESTADO_VTO_COLOR, ESTADO_VTO_LABEL, estadoVencimiento, fechaCorta, labelTipo, textoDias } from "@/lib/vencimientos";
 
 const TIPO_COLOR: Record<string, string> = {
@@ -20,6 +24,7 @@ type Documento = {
   fecha: string | null;
   monto: number | null;
   url: string | null;
+  archivoUrl?: string | null;
   vencimiento: string | null;
   empleado: { nombre: string; apellido: string | null } | null;
   vehiculo: { patente: string; modelo: string } | null;
@@ -35,47 +40,37 @@ export default function DocumentosTable({ documentos }: { documentos: Documento[
   const { activeId } = useAdminKeyboardContext();
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-      <table className="w-full text-sm">
+    <TableShell>
+      <table className={tableCls}>
         <thead>
-          <tr className="border-b border-gray-100 bg-gray-50">
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Nombre</th>
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Tipo</th>
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568] hidden sm:table-cell">Vinculado a</th>
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568] hidden md:table-cell">Fecha</th>
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Vencimiento</th>
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568] hidden md:table-cell">Monto</th>
-            <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Archivo</th>
+          <tr className={theadRowCls}>
+            <th className={thCls}>Nombre</th>
+            <th className={thCls}>Tipo</th>
+            <th className={`${thCls} hidden sm:table-cell`}>Vinculado a</th>
+            <th className={`${thCls} hidden md:table-cell`}>Fecha</th>
+            <th className={thCls}>Vencimiento</th>
+            <th className={`${thCls} hidden md:table-cell`}>Monto</th>
+            <th className={thCls}>Archivo</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-50">
+        <tbody className={tbodyCls}>
           {documentos.map((doc) => (
             <tr
               key={doc.id}
-              className={`transition-colors ${
-                activeId === doc.id
-                  ? "bg-[#C9A84C]/10 outline outline-1 outline-[#C9A84C]/40"
-                  : "hover:bg-gray-50"
-              }`}
+              className={rowCls(activeId === doc.id)}
             >
-              <td className="px-4 py-3 font-medium text-[#0F1A2E]">{doc.nombre}</td>
+              <td className="px-4 py-3 font-medium text-navy">{doc.nombre}</td>
               <td className="px-4 py-3">
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                    TIPO_COLOR[doc.tipo] ?? "bg-gray-100 text-gray-700"
-                  }`}
-                >
-                  {labelTipo(doc.tipo)}
-                </span>
+                <Pill className={TIPO_COLOR[doc.tipo] ?? "bg-gray-100 text-gray-700"}>{labelTipo(doc.tipo)}</Pill>
               </td>
-              <td className="px-4 py-3 hidden sm:table-cell text-xs text-[#4A5568]">
+              <td className="px-4 py-3 hidden sm:table-cell text-xs text-acero">
                 {doc.empleado
                   ? `${doc.empleado.apellido ?? ""} ${doc.empleado.nombre}`
                   : doc.vehiculo
                   ? `${doc.vehiculo.patente} · ${doc.vehiculo.modelo}`
                   : "—"}
               </td>
-              <td className="px-4 py-3 hidden md:table-cell text-[#4A5568]">
+              <td className="px-4 py-3 hidden md:table-cell text-acero">
                 {doc.fecha ? new Date(doc.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" }) : "—"}
               </td>
               <td className="px-4 py-3 text-xs">
@@ -83,25 +78,34 @@ export default function DocumentosTable({ documentos }: { documentos: Documento[
                   (() => {
                     const v = estadoVencimiento(doc.vencimiento, doc.tipo);
                     return (
-                      <span title={textoDias(v.dias)} className={`inline-flex px-2 py-0.5 rounded font-medium ${ESTADO_VTO_COLOR[v.estado]}`}>
+                      <Pill title={textoDias(v.dias)} className={ESTADO_VTO_COLOR[v.estado]}>
                         {fechaCorta(doc.vencimiento)} · {ESTADO_VTO_LABEL[v.estado]}
-                      </span>
+                      </Pill>
                     );
                   })()
                 ) : (
                   <span className="text-gray-400">—</span>
                 )}
               </td>
-              <td className="px-4 py-3 hidden md:table-cell text-[#4A5568]">
+              <td className="px-4 py-3 hidden md:table-cell text-acero">
                 {doc.monto != null ? `$${doc.monto.toLocaleString("es-AR")}` : "—"}
               </td>
               <td className="px-4 py-3">
-                {doc.url ? (
+                {doc.archivoUrl ? (
+                  <a
+                    href={`/api/documentos/${doc.id}/archivo`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-[#1E3A5F] hover:underline"
+                  >
+                    Ver archivo
+                  </a>
+                ) : doc.url && /^https?:\/\//i.test(doc.url) ? (
                   <a
                     href={doc.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-[#1E3A5F] hover:underline"
+                    className="text-xs text-navy-light hover:underline"
                   >
                     Ver
                   </a>
@@ -113,13 +117,13 @@ export default function DocumentosTable({ documentos }: { documentos: Documento[
           ))}
           {documentos.length === 0 && (
             <tr>
-              <td colSpan={7} className="px-4 py-8 text-center text-[#4A5568]">
-                No hay documentos registrados aún.
+              <td colSpan={7}>
+                <EmptyState compact icon={FolderOpen} title="No hay documentos registrados aún" description="Cargá seguros, VTV, licencias y comprobantes con “Cargar documento”." />
               </td>
             </tr>
           )}
         </tbody>
       </table>
-    </div>
+    </TableShell>
   );
 }

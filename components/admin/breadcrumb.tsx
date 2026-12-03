@@ -2,55 +2,97 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ChevronRight, House } from "lucide-react";
+import { ADMIN_NAV_ITEMS, navForPath } from "@/lib/admin-nav";
 
-const LABELS: Record<string, string> = {
-  admin: "Panel de control",
-  viajes: "Viajes",
-  vehiculos: "Vehículos",
-  gastos: "Gastos",
-  facturas: "Facturas",
-  clientes: "Clientes",
-  usuarios: "Usuarios",
-  nuevo: "Nuevo",
+// Nombre en singular de cada sección, para "Editar viaje", "Nuevo cliente", etc.
+const SINGULAR: Record<string, { s: string; f?: boolean }> = {
+  viajes: { s: "viaje" },
+  clientes: { s: "cliente" },
+  empleados: { s: "empleado" },
+  vehiculos: { s: "vehículo" },
+  documentos: { s: "documento" },
+  eirs: { s: "EIR" },
+  pesadas: { s: "pesada", f: true },
+  facturas: { s: "factura", f: true },
+  gastos: { s: "gasto" },
+  pagos: { s: "pago" },
 };
 
-function segmentLabel(seg: string, prev?: string): string {
-  if (LABELS[seg]) return LABELS[seg];
-  // IDs de entidades → "Editar X"
-  if (prev === "viajes") return "Editar viaje";
-  if (prev === "clientes") return "Perfil";
-  return seg;
+type Crumb = { label: string; href: string | null };
+
+function buildCrumbs(segments: string[]): Crumb[] {
+  // segments[0] === "admin"
+  const crumbs: Crumb[] = [];
+  const section = segments[1];
+  const sectionHref = `/admin/${section}`;
+  const navItem = ADMIN_NAV_ITEMS.find((i) => i.href === sectionHref);
+  crumbs.push({ label: navItem?.label ?? section, href: sectionHref });
+
+  const sing = SINGULAR[section];
+  for (let i = 2; i < segments.length; i++) {
+    const seg = segments[i];
+    const href = "/" + segments.slice(0, i + 1).join("/");
+    if (seg === "nuevo") {
+      crumbs.push({ label: sing ? `${sing.f ? "Nueva" : "Nuevo"} ${sing.s}` : "Nuevo", href });
+    } else if (seg === "importar") {
+      crumbs.push({ label: "Importar", href });
+    } else if (segments[i + 1] === "editar") {
+      // /seccion/<id>/editar: el id no tiene página propia, se muestra un único "Editar X".
+      crumbs.push({ label: sing ? `Editar ${sing.s}` : "Editar", href: href + "/editar" });
+      i++;
+    } else if (seg === "editar") {
+      crumbs.push({ label: "Editar", href });
+    } else {
+      // Id de entidad con página de detalle.
+      const label = section === "clientes" ? "Perfil" : sing ? `Detalle de ${sing.s}` : "Detalle";
+      crumbs.push({ label: section === "viajes" ? "Editar viaje" : label, href });
+    }
+  }
+  return crumbs;
 }
 
 export default function AdminBreadcrumb() {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean); // ["admin", "viajes", "abc123"]
 
-  if (segments.length <= 1) return null; // en /admin no hace falta
+  if (segments[0] !== "admin" || segments.length <= 1) return null; // en /admin no hace falta
 
-  const crumbs = segments.map((seg, i) => ({
-    label: segmentLabel(seg, segments[i - 1]),
-    href: "/" + segments.slice(0, i + 1).join("/"),
-    isLast: i === segments.length - 1,
-  }));
+  const group = navForPath(pathname)?.section.label;
+  const crumbs = buildCrumbs(segments);
 
   return (
-    <nav className="flex items-center gap-1.5 px-6 pt-4 pb-1 text-xs text-[#4A5568]">
-      <Link href="/admin" className="hover:text-[#1E3A5F] transition-colors">
-        🏠
-      </Link>
-      {crumbs.map((c, i) => (
-        <span key={i} className="flex items-center gap-1.5">
-          <span className="text-gray-300">/</span>
-          {c.isLast ? (
-            <span className="text-[#0F1A2E] font-medium">{c.label}</span>
-          ) : (
-            <Link href={c.href} className="hover:text-[#1E3A5F] transition-colors">
-              {c.label}
-            </Link>
-          )}
-        </span>
-      ))}
+    <nav aria-label="Ruta de navegación" className="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+      <ol className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-acero">
+        <li className="flex items-center">
+          <Link href="/admin" className="flex items-center rounded p-0.5 transition-colors hover:text-navy-light" aria-label="Inicio">
+            <House className="size-3.5" />
+          </Link>
+        </li>
+        {group && (
+          <li className="hidden items-center gap-1 sm:flex">
+            <ChevronRight className="size-3 text-acero/40" aria-hidden />
+            <span className="text-acero/70">{group}</span>
+          </li>
+        )}
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={i} className="flex min-w-0 items-center gap-1">
+              <ChevronRight className="size-3 shrink-0 text-acero/40" aria-hidden />
+              {last || !c.href ? (
+                <span className="truncate font-medium text-navy" aria-current={last ? "page" : undefined}>
+                  {c.label}
+                </span>
+              ) : (
+                <Link href={c.href} className="truncate transition-colors hover:text-navy-light">
+                  {c.label}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 }

@@ -1,21 +1,13 @@
 "use client";
 
+import { ADMIN_NAV } from "@/lib/admin-nav";
+
+// Secciones: salen del menú (lib/admin-nav.ts) para que la ayuda y el sidebar no se desincronicen.
 const SHORTCUTS = [
-  { group: "Secciones", items: [
-    { keys: ["V"], label: "Viajes" },
-    { keys: ["C"], label: "Clientes" },
-    { keys: ["F"], label: "Facturas" },
-    { keys: ["E"], label: "Empleados" },
-    { keys: ["G"], label: "Gastos" },
-    { keys: ["P"], label: "Pagos / Cheques" },
-    { keys: ["U"], label: "Usuarios" },
-    { keys: ["D"], label: "Documentos" },
-    { keys: ["O"], label: "Operaciones" },
-    { keys: ["I"], label: "EIRs" },
-    { keys: ["W"], label: "Pesadas" },
-    { keys: ["A"], label: "Vencimientos" },
-    { keys: ["H"], label: "Panel de control" },
-  ]},
+  ...ADMIN_NAV.map((sec) => ({
+    group: sec.label,
+    items: sec.items.filter((i) => i.key).map((i) => ({ keys: [i.key], label: i.label })),
+  })).filter((g) => g.items.length > 0),
   { group: "Listas", items: [
     { keys: ["↑", "↓"], label: "Navegar filas" },
     { keys: ["Enter"], label: "Abrir ítem seleccionado" },
@@ -35,7 +27,7 @@ export default function AdminKeyboardHelp({ onClose }: { onClose: () => void }) 
     >
       <div className="absolute inset-0 bg-black/60" />
       <div
-        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-5">

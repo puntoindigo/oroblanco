@@ -1,6 +1,6 @@
 // OCR de EIR (Equipment Interchange Receipt) vía gateway ia.puntoindigo.com (/api/v1/vision).
 // Nunca llamar a Anthropic/Gemini directo: el gateway decide el proveedor y centraliza costos.
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 import type { Prisma } from "@prisma/client";
 
 import { iaFetch, IA_SITE_ID } from "./ia";
@@ -174,6 +174,28 @@ export function blobConfigurado(): boolean {
   return !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
+/** Carpetas del Blob store privado. */
+export type CarpetaBlob = "eirs" | "pesadas" | "documentos";
+
+const EXT_POR_TIPO: Record<string, string> = {
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "application/pdf": "pdf",
+};
+
+/** Sube un archivo al Blob store PRIVADO en la carpeta dada. Devuelve null si Blob no está configurado. */
+export async function subirArchivoBlob(datos: Buffer, mediaType: string, carpeta: CarpetaBlob): Promise<string | null> {
+  if (!blobConfigurado()) return null;
+  const ext = EXT_POR_TIPO[mediaType] ?? "bin";
+  const blob = await put(`${carpeta}/${carpeta.slice(0, -1)}-${Date.now()}.${ext}`, datos, {
+    access: "private",
+    contentType: mediaType,
+    addRandomSuffix: true,
+  });
+  return blob.url;
+}
+
 /**
  * Sube la foto al Blob store PRIVADO (las fotos tienen patentes y nombres de choferes).
  * Devuelve la URL del blob (no es pública: se sirve por /api/eir/[id]/foto con auth).
@@ -184,14 +206,7 @@ export async function subirFotoEIR(
   mediaType: string,
   carpeta: "eirs" | "pesadas" = "eirs"
 ): Promise<string | null> {
-  if (!blobConfigurado()) return null;
-  const ext = mediaType === "image/png" ? "png" : mediaType === "image/webp" ? "webp" : "jpg";
-  const blob = await put(`${carpeta}/${carpeta.slice(0, -1)}-${Date.now()}.${ext}`, imagen, {
-    access: "private",
-    contentType: mediaType,
-    addRandomSuffix: true,
-  });
-  return blob.url;
+  return subirArchivoBlob(imagen, mediaType, carpeta);
 }
 
 /** true si la URL apunta a un blob de Vercel (para aceptar archivoUrl desde el cliente). */
@@ -201,7 +216,7 @@ function hostStore(): string {
   return id && /^[a-z0-9]+$/.test(id) ? id : "[a-z0-9-]+";
 }
 
-export function esUrlBlob(u: unknown, carpeta: "eirs" | "pesadas" = "eirs"): u is string {
+export function esUrlBlob(u: unknown, carpeta: CarpetaBlob = "eirs"): u is string {
   return (
     typeof u === "string" &&
     new RegExp(`^https://${hostStore()}\\.(?:private|public)\\.blob\\.vercel-storage\\.com/${carpeta}/`).test(u)
@@ -210,6 +225,24 @@ export function esUrlBlob(u: unknown, carpeta: "eirs" | "pesadas" = "eirs"): u i
 
 export async function leerFotoEIR(url: string) {
   return get(url, { access: "private" });
+}
+
+/** Lee cualquier archivo del Blob privado (alias genérico de leerFotoEIR). */
+export const leerArchivoBlob = leerFotoEIR;
+
+/** Borra un archivo del Blob privado (solo URLs de nuestro store). No lanza. */
+export async function borrarArchivoBlob(url: string, carpeta: CarpetaBlob) {
+  if (!esUrlBlob(url, carpeta)) return;
+  await del(url).catch(() => {});
+}
+
+/** Tipo real del archivo por magic bytes (no confiar en el Content-Type del navegador). */
+export function tipoPorMagicBytes(b: Uint8Array): "application/pdf" | "image/jpeg" | "image/png" | null {
+  if (b.length >= 5 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 && b[4] === 0x2d) return "application/pdf"; // %PDF-
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (b.length >= 8 && png.every((v, i) => b[i] === v)) return "image/png";
+  return null;
 }
 
 /** Valida y lee la foto de un multipart (campo "foto"). */

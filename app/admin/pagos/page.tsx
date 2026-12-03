@@ -3,6 +3,13 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
+import { CreditCard } from "lucide-react";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { actionClass } from "@/components/ui/action";
+import { Pill } from "@/components/ui/pill";
+import { EmptyState, LoadingState } from "@/components/ui/empty-state";
+import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
 
 type PagoFacturaItem = {
   factura: { numero: string; total: number; estado: string };
@@ -99,41 +106,41 @@ export default function PagosPage() {
   }
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F1A2E]">Pagos / Cheques</h1>
-          <p className="text-[#4A5568] text-sm mt-1">
+    <PageContainer>
+      <PageHeader
+        title="Pagos / Cheques"
+        description={
+          <>
             {pagos.length} registros · Total{" "}
-            <span className="font-semibold text-[#1E3A5F]">{formatARS(total)}</span>
+            <span className="font-semibold text-navy-light">{formatARS(total)}</span>
             {pendientes.length > 0 && (
               <> · <span className="text-amber-700">{pendientes.length} por acreditar</span></>
             )}
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Panel vincular */}
-      <div className="bg-white rounded-xl border border-gray-100 p-4 mb-5 flex flex-col sm:flex-row gap-3 items-start sm:items-end">
+      <Panel className="mb-5 flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
         <div className="flex-1">
-          <label className="block text-xs font-semibold text-[#4A5568] mb-1">
+          <label className="block text-xs font-semibold text-acero mb-1">
             Vincular seleccionados a facturas (números separados por coma)
           </label>
           <input
             value={factInput}
             onChange={(e) => setFactInput(e.target.value)}
             placeholder="164, 165, 166"
-            className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors"
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors"
           />
         </div>
         <button
           onClick={vincular}
           disabled={linking || selected.size === 0}
-          className="bg-[#C9A84C] text-[#0F1A2E] font-bold px-5 py-2 rounded text-sm hover:bg-[#E8C96A] transition-colors disabled:opacity-50 whitespace-nowrap"
+          className={actionClass("primary", "md")}
         >
           {linking ? "Vinculando..." : `Vincular ${selected.size > 0 ? `(${selected.size})` : ""}`}
         </button>
-      </div>
+      </Panel>
       {linkMsg && (
         <p className={`text-sm mb-4 ${linkMsg.ok ? "text-green-700" : "text-red-600"}`}>
           {linkMsg.ok ? "✔ " : "✗ "}{linkMsg.text}
@@ -142,14 +149,13 @@ export default function PagosPage() {
 
       {/* Tabla */}
       {loading ? (
-        <p className="text-sm text-[#4A5568]">Cargando...</p>
+        <LoadingState />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+        <TableShell>
+            <table className={tableCls}>
               <thead>
-                <tr className="border-b border-gray-100 bg-gray-50">
-                  <th className="px-4 py-3 w-8">
+                <tr className={theadRowCls}>
+                  <th className={`${thCls} w-8`}>
                     <input
                       type="checkbox"
                       checked={selected.size === pagos.length && pagos.length > 0}
@@ -157,26 +163,22 @@ export default function PagosPage() {
                       className="accent-[#C9A84C]"
                     />
                   </th>
-                  <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Cheque</th>
-                  <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Emisor</th>
-                  <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Monto</th>
-                  <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Acreditación</th>
-                  <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Facturas</th>
-                  <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Estado</th>
+                  <th className={thCls}>Cheque</th>
+                  <th className={thCls}>Emisor</th>
+                  <th className={thCls}>Monto</th>
+                  <th className={thCls}>Acreditación</th>
+                  <th className={thCls}>Facturas</th>
+                  <th className={thCls}>Estado</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className={tbodyCls}>
                 {pagos.map((pago) => {
                   const acreditado = pago.fechaAcreditacion ? new Date(pago.fechaAcreditacion) <= hoy : null;
                   return (
                     <tr
                       key={pago.id}
                       onClick={() => toggle(pago.id)}
-                      className={`cursor-pointer transition-colors ${
-                        activeId === pago.id
-                          ? "bg-[#C9A84C]/10 outline outline-1 outline-[#C9A84C]/40"
-                          : selected.has(pago.id) ? "bg-amber-50" : "hover:bg-gray-50"
-                      }`}
+                      className={rowCls(activeId === pago.id, `cursor-pointer ${activeId !== pago.id && selected.has(pago.id) ? "bg-amber-50" : ""}`)}
                     >
                       <td className="px-4 py-3">
                         <input
@@ -188,7 +190,7 @@ export default function PagosPage() {
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <span className="font-mono font-semibold text-[#1E3A5F]">
+                        <span className="font-mono font-semibold text-navy-light">
                           {pago.nroCheque ?? "—"}
                         </span>
                         {pago.tipo === "cheque_cpd" && (
@@ -197,18 +199,18 @@ export default function PagosPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-xs text-[#4A5568]">
+                      <td className="px-4 py-3 text-xs text-acero">
                         {pago.emisorNombre ?? pago.emisorCuit ?? "—"}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-[#0F1A2E]">
+                      <td className="px-4 py-3 font-semibold text-navy">
                         {formatARS(pago.monto)}
                       </td>
-                      <td className="px-4 py-3 text-[#4A5568]">
+                      <td className="px-4 py-3 text-acero">
                         {pago.fechaAcreditacion
                           ? new Date(pago.fechaAcreditacion).toLocaleDateString("es-AR", { timeZone: "UTC" })
                           : "—"}
                       </td>
-                      <td className="px-4 py-3 text-xs text-[#4A5568]">
+                      <td className="px-4 py-3 text-xs text-acero">
                         {pago.facturas.length > 0
                           ? pago.facturas.map((pf) => `FAC ${pf.factura.numero}`).join(", ")
                           : <span className="text-gray-400 italic">Sin vincular</span>}
@@ -217,13 +219,9 @@ export default function PagosPage() {
                         {acreditado === null ? (
                           <span className="text-xs text-gray-400">—</span>
                         ) : acreditado ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                            Acreditado
-                          </span>
+                          <Pill tone="success">Acreditado</Pill>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">
-                            Pendiente
-                          </span>
+                          <Pill tone="warning">Pendiente</Pill>
                         )}
                       </td>
                     </tr>
@@ -231,16 +229,15 @@ export default function PagosPage() {
                 })}
                 {pagos.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-[#4A5568]">
-                      No hay pagos registrados aún.
+                    <td colSpan={7}>
+                      <EmptyState compact icon={CreditCard} title="No hay pagos registrados aún" />
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
-          </div>
-        </div>
+        </TableShell>
       )}
-    </div>
+    </PageContainer>
   );
 }

@@ -6,6 +6,9 @@ import { TIPOS_DOCUMENTO } from "@/lib/vencimientos";
 
 type Opt = { id: string; label: string };
 
+const MAX_ARCHIVO = 4 * 1024 * 1024;
+const TIPOS_ARCHIVO = ["application/pdf", "image/jpeg", "image/png"];
+
 const inputCls =
   "border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400";
 const labelCls = "text-[#4A5568] text-xs font-medium uppercase tracking-wider";
@@ -31,13 +34,40 @@ export default function DocumentoForm({
     e.preventDefault();
     setGuardando(true);
     setError("");
-    const body = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const fd = new FormData(e.currentTarget);
+    const archivo = fd.get("archivo");
+    const conArchivo = archivo instanceof File && archivo.size > 0;
+    const link = String(fd.get("url") ?? "").trim();
+    if (link && !/^https?:\/\//i.test(link)) {
+      setError("El link tiene que empezar con http:// o https://");
+      setGuardando(false);
+      return;
+    }
+    if (conArchivo) {
+      if (archivo.size > MAX_ARCHIVO) {
+        setError("El archivo supera 4 MB.");
+        setGuardando(false);
+        return;
+      }
+      if (!TIPOS_ARCHIVO.includes(archivo.type)) {
+        setError("Solo PDF, JPG o PNG.");
+        setGuardando(false);
+        return;
+      }
+    } else {
+      fd.delete("archivo");
+    }
     try {
-      const res = await fetch("/api/documentos", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const res = await fetch(
+        "/api/documentos",
+        conArchivo
+          ? { method: "POST", body: fd }
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(Object.fromEntries(fd.entries())),
+            }
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Error al guardar");
       router.push(inicial.empleadoId || inicial.vehiculoId ? "/admin/vencimientos" : "/admin/documentos");
@@ -95,8 +125,13 @@ export default function DocumentoForm({
           </div>
         )}
         <div className="sm:col-span-2 flex flex-col gap-1.5">
-          <label className={labelCls}>Link al archivo (Drive, PDF…)</label>
-          <input name="url" type="url" placeholder="https://…" className={inputCls} />
+          <label className={labelCls}>Archivo (PDF, JPG o PNG · máx. 4 MB)</label>
+          <input name="archivo" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" className="text-sm text-[#0F1A2E]" />
+          <p className="text-[11px] text-[#4A5568]">Se guarda en privado: solo lo ven los administradores.</p>
+        </div>
+        <div className="sm:col-span-2 flex flex-col gap-1.5">
+          <label className={labelCls}>O link al archivo (Drive…)</label>
+          <input name="url" type="url" placeholder="https://…" pattern="https?://.+" className={inputCls} />
         </div>
         <div className="sm:col-span-2 flex flex-col gap-1.5">
           <label className={labelCls}>Notas</label>

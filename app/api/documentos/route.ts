@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
+import { blobConfigurado, subirArchivoBlob, tipoPorMagicBytes } from "@/lib/eir";
+
+const MAX_ARCHIVO_DOC = 4 * 1024 * 1024; // límite de body de Vercel Functions es 4.5 MB
+const ID_RE = /^[a-z0-9]{10,40}$/i;
+const idOpcional = (v: unknown) => (typeof v === "string" && ID_RE.test(v) ? v : null);
 
 function urlValida(u: unknown): string | null | "invalida" {
   if (!u) return null;
@@ -37,13 +42,32 @@ export async function GET(req: NextRequest) {
     },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json(docs);
+  // La URL del blob privado no sale al cliente: el archivo se baja por /api/documentos/[id]/archivo.
+  return NextResponse.json(
+    docs.map(({ archivoUrl, ...d }) => ({ ...d, tieneArchivo: !!archivoUrl, archivoHref: archivoUrl ? `/api/documentos/${d.id}/archivo` : null }))
+  );
 }
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  // Acepta JSON (solo link) o multipart con campo "archivo" (PDF/JPG/PNG ≤ 4 MB → Blob privado).
+  let body: Record<string, unknown> | null;
+  let archivo: File | null = null;
+  if ((req.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_ARCHIVO_DOC + 256 * 1024) {
+      return NextResponse.json({ error: "El archivo supera 4 MB" }, { status: 413 });
+    }
+    const form = await req.formData().catch(() => null);
+    if (!form) return NextResponse.json({ error: "Formulario inválido" }, { status: 400 });
+    body = {};
+    for (const [k, v] of form.entries()) {
+      if (typeof v === "string") body[k] = v;
+      else if (k === "archivo" && v.size > 0) archivo = v;
+    }
+  } else {
+    body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  }
   if (!body) return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
 
   const tipo = String(body.tipo ?? "").trim();
@@ -59,19 +83,39 @@ export async function POST(req: NextRequest) {
   if (url === "invalida") return NextResponse.json({ error: "URL de archivo inválida" }, { status: 400 });
   const monto = body.monto != null && body.monto !== "" ? parseFloat(String(body.monto)) : null;
 
+  let archivoUrl: string | null = null;
+  let archivoTipo: string | null = null;
+  if (archivo) {
+    if (archivo.size > MAX_ARCHIVO_DOC) return NextResponse.json({ error: "El archivo supera 4 MB" }, { status: 413 });
+    const buf = Buffer.from(await archivo.arrayBuffer());
+    archivoTipo = tipoPorMagicBytes(buf);
+    if (!archivoTipo) return NextResponse.json({ error: "Solo se aceptan PDF, JPG o PNG" }, { status: 400 });
+    if (!blobConfigurado()) return NextResponse.json({ error: "El almacenamiento de archivos no está configurado" }, { status: 503 });
+    try {
+      archivoUrl = await subirArchivoBlob(buf, archivoTipo, "documentos");
+    } catch (e) {
+      console.error("[documentos] blob", e instanceof Error ? e.message : e);
+      return NextResponse.json({ error: "No se pudo guardar el archivo" }, { status: 502 });
+    }
+  }
+
   const doc = await prisma.documento.create({
     data: {
       tipo,
       nombre,
       url,
+      archivoUrl,
+      archivoTipo: archivoUrl ? archivoTipo : null,
       fecha,
       vencimiento,
       monto: monto != null && Number.isFinite(monto) ? monto : null,
-      empleadoId: body.empleadoId ? String(body.empleadoId) : null,
-      vehiculoId: body.vehiculoId ? String(body.vehiculoId) : null,
-      viajeId: body.viajeId ? String(body.viajeId) : null,
+      empleadoId: idOpcional(body.empleadoId),
+      vehiculoId: idOpcional(body.vehiculoId),
+      viajeId: idOpcional(body.viajeId),
       notas: body.notas ? String(body.notas).slice(0, 2000) : null,
     },
   });
-  return NextResponse.json(doc, { status: 201 });
+  const { archivoUrl: _blob, ...publico } = doc;
+  void _blob;
+  return NextResponse.json({ ...publico, tieneArchivo: !!archivoUrl }, { status: 201 });
 }

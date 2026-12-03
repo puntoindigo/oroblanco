@@ -1,31 +1,57 @@
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import {
+  AlarmClock,
+  ArrowRight,
+  Banknote,
+  ClipboardList,
+  MapPinOff,
+  PackageCheck,
+  Plus,
+  Receipt,
+  Route,
+  Scale,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import FacturacionChart from "@/components/admin/facturacion-chart";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
+import { calcularRentabilidad, desdePeriodo, resumenAlertas, tarjetasTablero, type TarjetaViaje } from "@/lib/rentabilidad";
+import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
+import { ESTADO_VTO_LABEL, labelTipo, textoDias } from "@/lib/vencimientos";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { StatCard } from "@/components/ui/stat-card";
+import { Pill } from "@/components/ui/pill";
+import { ActionLink } from "@/components/ui/action";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const dynamic = "force-dynamic";
 
 const MESES_ES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const MESES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** Estados que cuentan como "viaje activo" (en operación, todavía sin cobrar). */
+const ACTIVOS = ["PENDIENTE", "EN_CURSO", "EN_TPR", "EIR_RECIBIDO", "FACTURADO"] as const;
+
+const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
 
 async function getStats() {
-  const [presupuestos, totalClientes, totalViajes, facturas] = await Promise.all([
+  const desdeMes = desdePeriodo("mes");
+  const [presupuestos, viajesMes, facturas] = await Promise.all([
     prisma.viaje.count({ where: { estado: "PRESUPUESTO" } }),
-    prisma.cliente.count(),
-    prisma.viaje.count(),
+    prisma.viaje.count({
+      where: {
+        estado: { notIn: ["PRESUPUESTO", "CANCELADO"] },
+        OR: [{ fecha: { gte: desdeMes } }, { fecha: null, createdAt: { gte: desdeMes } }],
+      },
+    }),
     prisma.factura.findMany({
       where: { movimiento: "emitida" },
       select: { fecha: true, total: true },
       orderBy: { fecha: "asc" },
     }),
   ]);
-
-  const totalMes = await prisma.factura.aggregate({
-    _sum: { total: true },
-    where: {
-      movimiento: "emitida",
-      fecha: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
-    },
-  });
 
   const byMonth: Record<string, number> = {};
   for (const f of facturas) {
@@ -34,138 +60,290 @@ async function getStats() {
   }
   const chartData = Object.entries(byMonth)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, total]) => ({
-      key,
-      label: MESES_ES[parseInt(key.slice(5, 7)) - 1],
-      total,
-    }));
+    .map(([key, total]) => ({ key, label: MESES_ES[parseInt(key.slice(5, 7)) - 1], total }));
 
-  return { presupuestos, totalClientes, totalViajes, totalMes: totalMes._sum.total ?? 0, chartData };
+  return { presupuestos, viajesMes, chartData, desdeMes };
+}
+
+function AlertaGrupo({
+  titulo,
+  descripcion,
+  icon: Icon,
+  items,
+}: {
+  titulo: string;
+  descripcion: string;
+  icon: typeof MapPinOff;
+  items: TarjetaViaje[];
+}) {
+  return (
+    <div className="rounded-lg border border-navy/8 p-3">
+      <div className="flex items-center gap-2">
+        <span className={`flex size-7 items-center justify-center rounded-md ${items.length ? "bg-red-50 text-red-600" : "bg-green-50 text-green-700"}`}>
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold text-navy">{titulo}</div>
+          <div className="text-[11px] text-acero">{descripcion}</div>
+        </div>
+        <Pill tone={items.length ? "danger" : "success"}>{items.length}</Pill>
+      </div>
+      {items.length > 0 && (
+        <ul className="mt-2 space-y-1 border-t border-navy/5 pt-2">
+          {items.slice(0, 4).map((t) => (
+            <li key={t.id} className="truncate text-xs">
+              <Link href={`/admin/viajes/${t.id}`} className="font-medium text-navy-light hover:underline">
+                {t.cliente}
+              </Link>
+              <span className="text-acero"> · {t.ruta}</span>
+            </li>
+          ))}
+          {items.length > 4 && <li className="text-[11px] text-acero">y {items.length - 4} más…</li>}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default async function PanelControl() {
-  const [stats, vtos] = await Promise.all([getStats(), resumenVencimientos().catch(() => null)]);
+  const [stats, vtos, rent, tarjetas] = await Promise.all([
+    getStats(),
+    resumenVencimientos().catch(() => null),
+    calcularRentabilidad("mes"),
+    tarjetasTablero(false),
+  ]);
 
-  const cards = [
-    {
-      label: "Clientes",
-      value: stats.totalClientes,
-      sub: "Ver cartera completa",
-      icon: "👤",
-      href: "/admin/clientes",
-      color: "border-blue-200",
-    },
-    {
-      label: "Viajes registrados",
-      value: stats.totalViajes,
-      sub: "Historial completo",
-      icon: "🚛",
-      href: "/admin/viajes",
-      color: "border-gray-200",
-    },
-    {
-      label: "Facturado este mes",
-      value: `$${stats.totalMes.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`,
-      sub: "Facturas emitidas",
-      icon: "💰",
-      href: "/admin/facturas",
-      color: "border-green-200",
-    },
-  ];
+  const alertas = resumenAlertas(tarjetas);
+  const totalAlertas = alertas.gps.length + alertas.sinFacturar.length + alertas.sinCobrar.length;
+  const porEstado = ACTIVOS.map((e) => ({ estado: e, n: tarjetas.filter((t) => t.estado === e).length }));
+  const totalActivos = porEstado.reduce((s, x) => s + x.n, 0);
+
+  // desdeMes = día 1 a las 03:00 UTC (medianoche argentina): el mes/año UTC es el del mes en curso.
+  const mesLabel = `${MESES_LARGO[stats.desdeMes.getUTCMonth()]} ${stats.desdeMes.getUTCFullYear()}`;
+  const margenPct = rent.totales.ingreso > 0 ? Math.round((rent.totales.margen / rent.totales.ingreso) * 100) : null;
+
+  // Documentos con problemas (vencidos, faltantes, por vencer), los más urgentes primero.
+  const vtoItems = vtos
+    ? [...vtos.choferes, ...vtos.vehiculos]
+        .flatMap((g) =>
+          g.items
+            .filter((i) => i.estado === "vencido" || i.estado === "por_vencer" || i.estado === "falta")
+            .map((i) => ({ ...i, entidad: g.nombre, grupoId: g.id }))
+        )
+        .sort((a, b) => {
+          const o: Record<string, number> = { vencido: 0, falta: 1, por_vencer: 2 };
+          return o[a.estado] - o[b.estado] || (a.dias ?? 1e9) - (b.dias ?? 1e9);
+        })
+    : [];
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Panel de control</h1>
-        <p className="text-[#4A5568] text-sm mt-1">Resumen operativo</p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Inicio"
+        description={<>Resumen operativo de <span className="font-medium text-navy-light">{mesLabel}</span></>}
+        actions={
+          <>
+            <ActionLink href="/admin/eirs/nuevo" variant="secondary">
+              <PackageCheck aria-hidden /> Cargar EIR
+            </ActionLink>
+            <ActionLink href="/admin/pesadas/nuevo" variant="secondary">
+              <Scale aria-hidden /> Cargar pesada
+            </ActionLink>
+            <ActionLink href="/admin/viajes/nuevo" variant="primary">
+              <Plus aria-hidden /> Nuevo viaje
+            </ActionLink>
+          </>
+        }
+      />
 
-      {/* Alerta vencimientos de documentación — solo si hay */}
-      {vtos && (vtos.vencidos > 0 || vtos.porVencer > 0) && (
-        <Link
-          href="/admin/vencimientos"
-          className={`flex items-center justify-between gap-3 mb-4 rounded-xl px-5 py-4 border transition-colors ${
-            vtos.vencidos > 0 ? "bg-red-50 border-red-200 hover:bg-red-100" : "bg-yellow-50 border-yellow-200 hover:bg-yellow-100"
-          }`}
-        >
-          <span className="text-sm font-semibold text-[#0F1A2E]">
-            📋 {vtos.vencidos > 0 && <span className="text-red-700">{vtos.vencidos} documento(s) vencido(s)</span>}
-            {vtos.vencidos > 0 && vtos.porVencer > 0 && " · "}
-            {vtos.porVencer > 0 && <span className="text-yellow-800">{vtos.porVencer} por vencer</span>}
-          </span>
-          <span className="text-xs text-[#1E3A5F] font-semibold">Ver vencimientos →</span>
-        </Link>
-      )}
-
-      {/* Alerta presupuestos — solo si hay pendientes */}
       {stats.presupuestos > 0 && (
         <Link
           href="/admin/viajes"
-          className="flex items-center gap-3 bg-[#FDF8EC] border border-[#C9A84C] rounded-xl px-5 py-3.5 mb-5 hover:bg-[#FDF3D6] transition-colors"
+          className="mb-4 flex items-center gap-3 rounded-xl border border-oro/50 bg-oro/10 px-4 py-3 transition-colors hover:bg-oro/15"
         >
-          <span className="text-xl">📋</span>
-          <div className="flex-1">
-            <span className="font-semibold text-[#0F1A2E] text-sm">
-              {stats.presupuestos} presupuesto{stats.presupuestos !== 1 ? "s" : ""} sin confirmar
-            </span>
-            <span className="text-xs text-[#4A5568] ml-2">→ Ver viajes</span>
-          </div>
-          <span className="bg-[#C9A84C] text-[#0F1A2E] text-xs font-bold px-2 py-0.5 rounded-full">Atención</span>
+          <ClipboardList className="size-5 shrink-0 text-[#9C7F2E]" aria-hidden />
+          <span className="flex-1 text-sm font-semibold text-navy">
+            {stats.presupuestos} presupuesto{stats.presupuestos !== 1 ? "s" : ""} sin confirmar
+          </span>
+          <span className="flex items-center gap-1 text-xs font-semibold text-navy-light">
+            Ver viajes <ArrowRight className="size-3.5" aria-hidden />
+          </span>
         </Link>
       )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
-        {cards.map((c) => (
-          <Link
-            key={c.label}
-            href={c.href}
-            className={`block bg-white rounded-xl p-5 border ${c.color} transition-all hover:shadow-md`}
-          >
-            <div className="flex items-start justify-between mb-3">
-              <span className="text-2xl">{c.icon}</span>
-            </div>
-            <div className="text-3xl font-bold text-[#0F1A2E] mb-0.5">{c.value}</div>
-            <div className="text-sm font-medium text-[#1E3A5F]">{c.label}</div>
-            <div className="text-xs text-[#4A5568] mt-0.5">{c.sub}</div>
-          </Link>
-        ))}
+      {/* KPIs del mes */}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          tone="dark"
+          label="Viajes del mes"
+          value={stats.viajesMes}
+          hint={`${rent.totales.viajes} facturado${rent.totales.viajes !== 1 ? "s" : ""} o cobrado${rent.totales.viajes !== 1 ? "s" : ""}`}
+          icon={Route}
+          href="/admin/viajes"
+        />
+        <StatCard
+          label="Facturado neto"
+          value={pesos(rent.totales.ingreso)}
+          hint="Sin IVA · viajes facturados/cobrados"
+          icon={Receipt}
+          href="/admin/operaciones?tab=rentabilidad&periodo=mes"
+        />
+        <StatCard
+          label="Gastos"
+          value={pesos(rent.totales.gastos)}
+          hint="Cargados este mes"
+          icon={Wallet}
+          href="/admin/gastos"
+        />
+        <StatCard
+          label="Margen"
+          value={pesos(rent.totales.margen)}
+          hint={margenPct != null ? `${margenPct}% sobre lo facturado` : "Sin facturación este mes"}
+          icon={TrendingUp}
+          tone={rent.totales.margen < 0 ? "negative" : "default"}
+          href="/admin/operaciones?tab=rentabilidad&periodo=mes"
+        />
+      </div>
+
+      <div className="mb-5 grid gap-4 lg:grid-cols-5">
+        {/* Viajes activos por estado */}
+        <Panel className="lg:col-span-2">
+          <PanelHeader
+            title="Viajes activos"
+            description={`${totalActivos} en operación`}
+            action={
+              <Link href="/admin/operaciones" className="flex items-center gap-1 text-xs font-medium text-navy-light hover:underline">
+                Tablero <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {totalActivos === 0 ? (
+            <EmptyState compact icon={Route} title="No hay viajes en curso" description="Los viajes pendientes, en curso o por cobrar aparecen acá." />
+          ) : (
+            <ul className="space-y-2">
+              {porEstado.map(({ estado, n }) => (
+                <li key={estado} className="flex items-center gap-3">
+                  <Pill className={`w-28 justify-center ${ESTADO_VIAJE_COLORS[estado] ?? ""}`}>{ESTADO_VIAJE_LABELS[estado] ?? estado}</Pill>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-navy/5">
+                    <div
+                      className="h-full rounded-full bg-oro"
+                      style={{ width: `${totalActivos ? Math.max(n ? 4 : 0, (n / totalActivos) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <span className="w-6 text-right text-sm font-semibold tabular-nums text-navy">{n}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Alertas de operaciones */}
+        <Panel className="lg:col-span-3">
+          <PanelHeader
+            title="Alertas de operaciones"
+            description={totalAlertas ? `${totalAlertas} viaje${totalAlertas !== 1 ? "s" : ""} para revisar` : "Todo en orden"}
+            action={
+              <Link href="/admin/operaciones" className="flex items-center gap-1 text-xs font-medium text-navy-light hover:underline">
+                Operaciones <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+            <AlertaGrupo titulo="Sin GPS" descripcion="En curso sin ubicación (2 h)" icon={MapPinOff} items={alertas.gps} />
+            <AlertaGrupo titulo="Sin facturar" descripcion="EIR recibido hace +3 días" icon={Receipt} items={alertas.sinFacturar} />
+            <AlertaGrupo titulo="Sin cobrar" descripcion="Facturado hace +30 días" icon={Banknote} items={alertas.sinCobrar} />
+          </div>
+        </Panel>
+      </div>
+
+      <div className="mb-5 grid gap-4 lg:grid-cols-5">
+        {/* Vencimientos */}
+        <Panel className="lg:col-span-3">
+          <PanelHeader
+            title="Vencimientos de documentación"
+            description={
+              vtos
+                ? `${vtos.vencidos} vencido${vtos.vencidos !== 1 ? "s" : ""} · ${vtos.porVencer} por vencer · ${vtos.faltan} sin cargar`
+                : "No se pudo calcular"
+            }
+            action={
+              <Link href="/admin/vencimientos" className="flex items-center gap-1 text-xs font-medium text-navy-light hover:underline">
+                Ver todos <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            }
+          />
+          {vtoItems.length === 0 ? (
+            <EmptyState compact icon={AlarmClock} title="Documentación al día" description="No hay documentos vencidos, por vencer ni faltantes." />
+          ) : (
+            <ul className="divide-y divide-navy/5">
+              {vtoItems.slice(0, 6).map((i, idx) => (
+                <li key={`${i.grupoId}-${i.tipo}-${idx}`} className="flex items-center gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-navy">{i.entidad}</div>
+                    <div className="truncate text-xs text-acero">
+                      {labelTipo(i.tipo)}
+                      {i.dias != null && ` · ${textoDias(i.dias)}`}
+                    </div>
+                  </div>
+                  <Pill tone={i.estado === "vencido" ? "danger" : i.estado === "falta" ? "neutral" : "warning"}>
+                    {i.estado === "falta" ? "Falta cargar" : ESTADO_VTO_LABEL[i.estado as keyof typeof ESTADO_VTO_LABEL]}
+                  </Pill>
+                </li>
+              ))}
+              {vtoItems.length > 6 && (
+                <li className="pt-2 text-xs text-acero">
+                  y {vtoItems.length - 6} más — <Link href="/admin/vencimientos" className="text-navy-light hover:underline">ver vencimientos</Link>
+                </li>
+              )}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Accesos rápidos */}
+        <Panel className="lg:col-span-2">
+          <PanelHeader title="Accesos rápidos" />
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { href: "/admin/eirs/nuevo", label: "Cargar EIR", icon: PackageCheck },
+              { href: "/admin/pesadas/nuevo", label: "Cargar pesada", icon: Scale },
+              { href: "/admin/viajes/nuevo", label: "Nuevo viaje", icon: Route },
+              { href: "/admin/gastos", label: "Registrar gasto", icon: Wallet },
+            ].map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex flex-col items-start gap-2 rounded-lg border border-navy/8 p-3 text-sm font-semibold text-navy transition-colors hover:border-oro/60 hover:bg-oro/5"
+              >
+                <span className="flex size-8 items-center justify-center rounded-md bg-navy text-oro">
+                  <Icon className="size-4" aria-hidden />
+                </span>
+                {label}
+              </Link>
+            ))}
+          </div>
+        </Panel>
       </div>
 
       {/* Gráfico de facturación — colapsado por defecto */}
-      <details className="group bg-white rounded-xl border border-gray-100 mb-6">
-        <summary className="flex items-center justify-between px-5 py-4 cursor-pointer list-none select-none">
+      <details className="group rounded-xl border border-navy/8 bg-white">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 select-none">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-[#0F1A2E]">Facturación por mes</span>
-            <span className="text-xs text-[#4A5568]">— desde el inicio</span>
+            <span className="text-sm font-semibold text-navy">Facturación por mes</span>
+            <span className="text-xs text-acero">— facturas emitidas, desde el inicio</span>
           </div>
-          <span className="text-[#4A5568] text-xs group-open:rotate-180 transition-transform duration-200 inline-block">▼</span>
+          <span className="inline-block text-xs text-acero transition-transform duration-200 group-open:rotate-180">▼</span>
         </summary>
-        <div className="px-5 pb-5 border-t border-gray-50">
+        <div className="border-t border-navy/5 px-5 pb-5">
           <div className="pt-4">
             <FacturacionChart data={stats.chartData} />
           </div>
           <div className="mt-3 text-right">
-            <Link href="/admin/facturas" className="text-xs text-[#1E3A5F] hover:underline">
+            <Link href="/admin/facturas" className="text-xs text-navy-light hover:underline">
               Ver todas las facturas →
             </Link>
           </div>
         </div>
       </details>
-
-      {/* Accesos rápidos */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { href: "/admin/viajes/nuevo", label: "+ Nuevo viaje", bg: "bg-[#1E3A5F] text-white hover:bg-[#0F1A2E]" },
-          { href: "/admin/clientes", label: "👤 Clientes", bg: "bg-white border border-gray-200 text-[#1E3A5F] hover:bg-gray-50" },
-          { href: "/admin/gastos", label: "💸 Gastos", bg: "bg-white border border-gray-200 text-[#1E3A5F] hover:bg-gray-50" },
-          { href: "/admin/facturas", label: "🧾 Facturas", bg: "bg-white border border-gray-200 text-[#1E3A5F] hover:bg-gray-50" },
-        ].map((a) => (
-          <Link key={a.href} href={a.href} className={`text-center text-sm font-semibold px-4 py-3 rounded-lg transition-colors ${a.bg}`}>
-            {a.label}
-          </Link>
-        ))}
-      </div>
-    </div>
+    </PageContainer>
   );
 }

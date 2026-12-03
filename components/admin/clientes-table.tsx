@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
 import { clienteLabel } from "@/lib/utils";
+import { Contact } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ActionLink } from "@/components/ui/action";
+import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
 
 type Cliente = {
   id: string;
@@ -25,52 +29,49 @@ export default function ClientesTable({ clientes }: { clientes: Cliente[] }) {
 
   if (clientes.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-gray-100 p-12 text-center text-[#4A5568]">
-        <p className="text-4xl mb-3">👥</p>
-        <p className="font-medium">Sin clientes todavía</p>
-        <p className="text-sm mt-1">Los clientes se crean desde el formulario de un viaje, o manualmente.</p>
-      </div>
+      <EmptyState
+        icon={Contact}
+        title="Sin clientes todavía"
+        description="Los clientes se crean desde el formulario de un viaje, o manualmente."
+        action={<ActionLink href="/admin/clientes/nuevo">Nuevo cliente</ActionLink>}
+      />
     );
   }
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-      <table className="w-full text-sm">
-        <thead className="bg-[#F8F8F4] border-b border-gray-100">
-          <tr>
-            <th className="text-left px-4 py-3 text-[#4A5568] font-medium text-xs uppercase tracking-wider">Cliente</th>
-            <th className="text-left px-4 py-3 text-[#4A5568] font-medium text-xs uppercase tracking-wider hidden sm:table-cell">Teléfono</th>
-            <th className="text-right px-4 py-3 text-[#4A5568] font-medium text-xs uppercase tracking-wider">Viajes</th>
-            <th className="text-right px-4 py-3 text-[#4A5568] font-medium text-xs uppercase tracking-wider hidden md:table-cell">Facturado</th>
-            <th className="px-4 py-3" />
+    <TableShell>
+      <table className={tableCls}>
+        <thead>
+          <tr className={theadRowCls}>
+            <th className={thCls}>Cliente</th>
+            <th className={`${thCls} hidden sm:table-cell`}>Teléfono</th>
+            <th className={`${thCls} text-right`}>Viajes</th>
+            <th className={`${thCls} text-right hidden md:table-cell`}>Facturado</th>
+            <th className={thCls} />
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-50">
+        <tbody className={tbodyCls}>
           {clientes.map((c) => {
             const total = c.viajes.reduce((s, v) => s + (v.precio ?? 0), 0);
             return (
               <tr
                 key={c.id}
-                className={`transition-colors ${
-                  activeId === c.id
-                    ? "bg-[#C9A84C]/10 outline outline-1 outline-[#C9A84C]/40"
-                    : "hover:bg-gray-50"
-                }`}
+                className={rowCls(activeId === c.id)}
               >
                 <td className="px-4 py-3">
-                  <Link href={`/admin/clientes/${c.id}`} className="font-medium text-[#0F1A2E] hover:text-[#1E3A5F]">
+                  <Link href={`/admin/clientes/${c.id}`} className="font-medium text-navy hover:text-navy-light">
                     {clienteLabel(c)}
                   </Link>
                 </td>
-                <td className="px-4 py-3 text-[#4A5568] hidden sm:table-cell">{c.tel ?? "—"}</td>
-                <td className="px-4 py-3 text-right font-medium text-[#0F1A2E]">{c._count.viajes}</td>
-                <td className="px-4 py-3 text-right text-[#4A5568] hidden md:table-cell">
+                <td className="px-4 py-3 text-acero hidden sm:table-cell">{c.tel ?? "—"}</td>
+                <td className="px-4 py-3 text-right font-medium text-navy">{c._count.viajes}</td>
+                <td className="px-4 py-3 text-right text-acero hidden md:table-cell">
                   {total > 0
                     ? `$${total.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`
                     : "—"}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <Link href={`/admin/clientes/${c.id}`} className="text-xs text-[#1E3A5F] hover:underline">
+                  <Link href={`/admin/clientes/${c.id}`} className="text-xs text-navy-light hover:underline">
                     Ver →
                   </Link>
                 </td>
@@ -79,6 +80,6 @@ export default function ClientesTable({ clientes }: { clientes: Cliente[] }) {
           })}
         </tbody>
       </table>
-    </div>
+    </TableShell>
   );
 }

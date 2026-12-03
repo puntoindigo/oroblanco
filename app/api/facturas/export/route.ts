@@ -44,7 +44,8 @@ export async function GET(req: NextRequest) {
         f.viaje?.destino ?? "",
         f.viaje?.cliente ?? "",
       ]
-        .map((c) => `"${String(c).replace(/"/g, '""')}"`)
+        // Prefijo ' en celdas que Excel interpretaría como fórmula (datos importados de terceros).
+        .map((c) => `"${String(c).replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`)
         .join(",")
     )
     .join("\n");

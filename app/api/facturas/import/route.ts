@@ -1,3 +1,4 @@
+import { TIPO_COMPROBANTE, soloDigitosCuit } from "@/lib/comprobantes-arca";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
-  const movimiento = (formData.get("movimiento") as string) || "emitida";
+  const movimiento = formData.get("movimiento") === "recibida" ? "recibida" : "emitida";
 
   if (!file) return NextResponse.json({ error: "No se recibió archivo" }, { status: 400 });
 
@@ -95,10 +96,11 @@ export async function POST(req: NextRequest) {
     if (total === 0) continue; // filas vacías o de totales
 
     const tipoCode = cleanStr(cols[iTipo] ?? "");
-    const tipo = TIPO_MAP[tipoCode] ?? `Tipo ${tipoCode}`;
+    // Mismas etiquetas que el importador nuevo (lib/comprobantes-arca), así no se duplican comprobantes.
+    const tipo = TIPO_COMPROBANTE[Number(tipoCode)] ?? TIPO_MAP[tipoCode] ?? `Tipo ${tipoCode}`;
     const puntoVenta = cleanStr(cols[iPV] ?? "0001").padStart(4, "0");
     const numero = cleanStr(cols[iNum] ?? "0").padStart(8, "0");
-    const cuit = cleanStr(cols[iCuit] ?? "");
+    const cuit = soloDigitosCuit(cleanStr(cols[iCuit] ?? "")).slice(0, 11);
     const razonSocial = cleanStr(cols[iDenom] ?? "");
     const montoNeto = parseNum(cols[iNeto] ?? "0");
     const iva = parseNum(cols[iTotIva] ?? "0");
@@ -106,7 +108,7 @@ export async function POST(req: NextRequest) {
 
     // Deduplicar: si ya existe ese comprobante, saltar
     const existing = await prisma.factura.findFirst({
-      where: { movimiento, puntoVenta, numero },
+      where: { movimiento, tipo, puntoVenta, numero, cuit },
       select: { id: true },
     });
     if (existing) { omitidos++; continue; }

@@ -3,6 +3,13 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
+import { Download, Receipt } from "lucide-react";
+import Link from "next/link";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
+import { actionClass } from "@/components/ui/action";
+import { EmptyState, LoadingState } from "@/components/ui/empty-state";
+import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
 
 type Factura = {
   id: string; movimiento: string; tipo: string; puntoVenta: string; numero: string;
@@ -129,35 +136,39 @@ export default function FacturasPage() {
   const exportUrl = `/api/facturas/export?movimiento=${movimiento}${mes ? `&mes=${mes}` : ""}`;
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F1A2E]">Facturas</h1>
-          <p className="text-[#4A5568] text-sm mt-1">
+    <PageContainer>
+      <PageHeader
+        title="Facturas"
+        description={
+          <>
             {facturas.length} comprobantes · Total:{" "}
             <span className="font-semibold text-[#1E3A5F]">${total.toLocaleString("es-AR")}</span>
             {sinViaje > 0 && (
               <span className="ml-2 text-amber-600 font-medium">· {sinViaje} sin viaje vinculado</span>
             )}
-          </p>
-        </div>
-        <a
-          href={exportUrl}
-          className="text-xs border border-gray-200 bg-white text-[#4A5568] px-3 py-2 rounded hover:bg-gray-50 transition-colors self-start"
-        >
-          Exportar CSV del mes
-        </a>
-      </div>
+          </>
+        }
+        actions={
+          <>
+          <Link href="/admin/facturas/importar" className={actionClass("secondary")}>
+            Importar de ARCA
+          </Link>
+          <a href={exportUrl} className={actionClass("secondary")}>
+            <Download aria-hidden /> Exportar CSV del mes
+          </a>
+          </>
+        }
+      />
 
       {/* Filtros + importar */}
-      <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 space-y-4">
+      <Panel className="mb-6 space-y-4">
         <div className="flex flex-wrap gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-[#4A5568] uppercase tracking-wider font-medium">Período</label>
+            <label className="text-xs text-acero uppercase tracking-wider font-medium">Período</label>
             <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className={iCls} />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-[#4A5568] uppercase tracking-wider font-medium">Movimiento</label>
+            <label className="text-xs text-acero uppercase tracking-wider font-medium">Movimiento</label>
             <select value={movimiento} onChange={(e) => setMovimiento(e.target.value)} className={iCls}>
               <option value="emitida">Emitidas (ventas)</option>
               <option value="recibida">Recibidas (gastos)</option>
@@ -168,7 +179,7 @@ export default function FacturasPage() {
         <div className="border-t border-gray-100 pt-3">
           <button
             onClick={() => setShowImport((v) => !v)}
-            className="flex items-center gap-2 text-xs text-[#4A5568] hover:text-[#1E3A5F] transition-colors"
+            className="flex items-center gap-2 text-xs text-acero hover:text-navy-light transition-colors"
           >
             <span className={`transition-transform ${showImport ? "rotate-90" : ""}`}>▶</span>
             Importar CSV de ARCA
@@ -176,7 +187,7 @@ export default function FacturasPage() {
           </button>
           {showImport && (
             <div className="mt-3 space-y-2">
-              <p className="text-xs text-[#4A5568]">
+              <p className="text-xs text-acero">
                 En ARCA: <strong>Mis Comprobantes → {movimiento === "emitida" ? "Emitidos" : "Recibidos"} → Exportar → Excel</strong>.
                 Abrí en Excel / LibreOffice y guardá como <em>CSV separado por punto y coma</em>.
                 Los registros ya importados se omiten automáticamente.
@@ -186,7 +197,7 @@ export default function FacturasPage() {
                   ref={fileRef}
                   type="file"
                   accept=".csv,.txt"
-                  className="text-xs text-[#4A5568] file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-[#F8F8F4] file:text-[#1E3A5F] hover:file:bg-gray-200"
+                  className="text-xs text-acero file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-[#F8F8F4] file:text-[#1E3A5F] hover:file:bg-gray-200"
                 />
                 <button
                   onClick={handleImport}
@@ -199,43 +210,29 @@ export default function FacturasPage() {
             </div>
           )}
         </div>
-      </div>
+      </Panel>
 
       {/* Tabla */}
       {loading ? (
-        <p className="text-sm text-[#4A5568]">Cargando...</p>
+        <LoadingState />
       ) : facturas.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
-          <div className="text-4xl mb-3">🧾</div>
-          <p className="text-[#4A5568] text-sm">
-            Sin comprobantes para el período seleccionado. Importá el CSV de ARCA arriba.
-          </p>
-        </div>
+        <EmptyState
+          icon={Receipt}
+          title="Sin comprobantes para el período seleccionado"
+          description="Cambiá el período o importá el CSV de ARCA desde el panel de arriba."
+        />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 bg-[#F8F8F4]">
-                  {["Fecha", "Tipo", "Número", "CUIT / Razón Social", "Neto", "IVA", "Total", "Viaje vinculado", ""].map((h) => (
-                    <th key={h} className="text-left text-xs font-semibold text-[#4A5568] uppercase tracking-wider px-4 py-3">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
+        <TableShell>
+            <table className={tableCls}>
+              <TableHead headers={["Fecha", "Tipo", "Número", "CUIT / Razón Social", "Neto", "IVA", "Total", "Viaje vinculado", ""]} />
+              <tbody className={tbodyCls}>
                 {facturas.map((f) => (
-                  <tr key={f.id} className={`border-b border-gray-50 transition-colors ${
-                    activeId === f.id
-                      ? "bg-[#C9A84C]/10 outline outline-1 outline-[#C9A84C]/40"
-                      : !f.viajeId ? "bg-amber-50/40 hover:bg-[#F8F8F4]" : "hover:bg-[#F8F8F4]"
-                  }`}>
-                    <td className="px-4 py-3 text-xs text-[#4A5568] whitespace-nowrap">
+                  <tr key={f.id} className={rowCls(activeId === f.id, activeId !== f.id && !f.viajeId ? "bg-amber-50/40" : "")}>
+                    <td className="px-4 py-3 text-xs text-acero whitespace-nowrap">
                       {new Date(f.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" })}
                     </td>
-                    <td className="px-4 py-3 text-xs font-semibold text-[#0F1A2E]">{f.tipo}</td>
-                    <td className="px-4 py-3 text-xs font-mono text-[#4A5568]">
+                    <td className="px-4 py-3 text-xs font-semibold text-navy">{f.tipo}</td>
+                    <td className="px-4 py-3 text-xs font-mono text-acero">
                       {f.puntoVenta}-{f.numero}
                       {f.cae && (
                         <div
@@ -249,16 +246,16 @@ export default function FacturasPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="text-xs text-[#0F1A2E] font-medium">{f.razonSocial}</div>
-                      <div className="text-xs text-[#4A5568]">{f.cuit}</div>
+                      <div className="text-xs text-navy font-medium">{f.razonSocial}</div>
+                      <div className="text-xs text-acero">{f.cuit}</div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-right text-[#4A5568]">
+                    <td className="px-4 py-3 text-xs text-right text-acero">
                       ${f.montoNeto.toLocaleString("es-AR")}
                     </td>
-                    <td className="px-4 py-3 text-xs text-right text-[#4A5568]">
+                    <td className="px-4 py-3 text-xs text-right text-acero">
                       ${f.iva.toLocaleString("es-AR")}
                     </td>
-                    <td className="px-4 py-3 text-sm font-semibold text-[#0F1A2E] text-right whitespace-nowrap">
+                    <td className="px-4 py-3 text-sm font-semibold text-navy text-right whitespace-nowrap">
                       ${f.total.toLocaleString("es-AR")}
                     </td>
                     <td className="px-4 py-2 min-w-[220px]">
@@ -289,11 +286,10 @@ export default function FacturasPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
+        </TableShell>
       )}
-    </div>
+    </PageContainer>
   );
 }
 
-const iCls = "border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E]";
+const iCls = "border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-navy";

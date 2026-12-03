@@ -1,3 +1,4 @@
+import { soloDigitosCuit } from "@/lib/comprobantes-arca";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -40,14 +41,26 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { movimiento, tipo, puntoVenta, numero, fecha, cuit, razonSocial, montoNeto, iva, otrosTributos, total, viajeId } = body;
 
+  const mov = movimiento === "recibida" ? "recibida" : "emitida";
+  const cuitNorm = soloDigitosCuit(cuit).slice(0, 11);
+  if (mov === "emitida") {
+    const existe = await prisma.factura.findFirst({
+      where: { movimiento: "emitida", tipo, puntoVenta, numero },
+      select: { id: true },
+    });
+    if (existe) {
+      return NextResponse.json({ error: "Ese comprobante emitido ya está cargado." }, { status: 409 });
+    }
+  }
+
   const f = await prisma.factura.create({
     data: {
-      movimiento: movimiento || "emitida",
+      movimiento: mov,
       tipo,
       puntoVenta,
       numero,
       fecha: new Date(fecha),
-      cuit,
+      cuit: cuitNorm,
       razonSocial,
       montoNeto: parseFloat(montoNeto ?? 0),
       iva: parseFloat(iva ?? 0),

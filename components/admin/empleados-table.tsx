@@ -4,6 +4,10 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
+import { Users } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Pill } from "@/components/ui/pill";
+import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/components/ui/table-shell";
 
 function empSlug(emp: { id: string; cuit: string | null; apellido: string | null; nombre: string }): string {
   if (emp.cuit?.trim()) return emp.cuit.replace(/\D/g, "");
@@ -41,54 +45,46 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
 
   return (
     <>
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
+      <TableShell>
+        <table className={tableCls}>
           <thead>
-            <tr className="border-b border-gray-100 bg-gray-50">
-              <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Nombre</th>
-              <th className="px-4 py-3 text-left font-semibold text-[#4A5568] hidden sm:table-cell">Categoría</th>
-              <th className="px-4 py-3 text-left font-semibold text-[#4A5568] hidden md:table-cell">Ingreso</th>
-              <th className="px-4 py-3 text-left font-semibold text-[#4A5568]">Estado</th>
-              <th className="px-4 py-3" />
+            <tr className={theadRowCls}>
+              <th className={thCls}>Nombre</th>
+              <th className={`${thCls} hidden sm:table-cell`}>Categoría</th>
+              <th className={`${thCls} hidden md:table-cell`}>Ingreso</th>
+              <th className={thCls}>Estado</th>
+              <th className={thCls} />
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className={tbodyCls}>
             {empleados.map((emp) => (
               <tr
                 key={emp.id}
-                className={`transition-colors ${
-                  activeId === emp.id
-                    ? "bg-[#C9A84C]/10 outline outline-1 outline-[#C9A84C]/40"
-                    : "hover:bg-gray-50"
-                }`}
+                className={rowCls(activeId === emp.id)}
               >
                 <td className="px-4 py-3">
-                  <span className="font-semibold text-[#0F1A2E]">
+                  <span className="font-semibold text-navy">
                     {emp.apellido ? `${emp.apellido}, ${emp.nombre}` : emp.nombre}
                   </span>
                   {emp.cuit && (
-                    <span className="block text-xs text-[#4A5568]">CUIL {emp.cuit}</span>
+                    <span className="block text-xs text-acero">CUIL {emp.cuit}</span>
                   )}
                 </td>
-                <td className="px-4 py-3 hidden sm:table-cell text-[#4A5568]">
+                <td className="px-4 py-3 hidden sm:table-cell text-acero">
                   {emp.categoria ?? "—"}
                 </td>
-                <td className="px-4 py-3 hidden md:table-cell text-[#4A5568]">
+                <td className="px-4 py-3 hidden md:table-cell text-acero">
                   {emp.fechaIngreso
                     ? new Date(emp.fechaIngreso).toLocaleDateString("es-AR", { timeZone: "UTC" })
                     : "—"}
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                    emp.activo ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-500"
-                  }`}>
-                    {emp.activo ? "Activo" : "Inactivo"}
-                  </span>
+                  <Pill tone={emp.activo ? "success" : "neutral"}>{emp.activo ? "Activo" : "Inactivo"}</Pill>
                 </td>
                 <td className="px-4 py-3 text-right">
                   <Link
                     href={`/admin/empleados/${empSlug(emp)}/editar`}
-                    className="text-xs text-[#1E3A5F] hover:underline"
+                    className="text-xs text-navy-light hover:underline"
                   >
                     Editar
                   </Link>
@@ -97,14 +93,14 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
             ))}
             {empleados.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-[#4A5568]">
-                  No hay empleados registrados aún.
+                <td colSpan={5}>
+                  <EmptyState compact icon={Users} title="No hay empleados registrados aún" description="Cargá el primero con “Nuevo empleado”." />
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-      </div>
+      </TableShell>
     </>
   );
 }

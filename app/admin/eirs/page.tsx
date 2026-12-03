@@ -3,6 +3,12 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { MOVIMIENTO_EIR_LABELS } from "@/lib/constants";
 import { fechaAR } from "@/lib/imagen-cliente";
+import { PackageCheck, Plus, Search } from "lucide-react";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { ActionLink, actionClass } from "@/components/ui/action";
+import { Pill } from "@/components/ui/pill";
+import { EmptyState } from "@/components/ui/empty-state";
+import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -41,16 +47,21 @@ export default async function EirsPage({
   ]);
 
   const filtroCls = (activo: boolean) =>
-    `text-xs px-3 py-1.5 rounded border transition-colors ${
-      activo ? "bg-[#0F1A2E] text-white border-[#0F1A2E]" : "bg-white text-[#4A5568] border-gray-200 hover:bg-gray-50"
+    `text-xs px-3 py-1.5 rounded-full border font-medium transition-colors ${
+      activo ? "bg-navy text-white border-navy" : "bg-white text-acero border-navy/10 hover:bg-blanco"
     }`;
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F1A2E]">EIRs</h1>
-          <p className="text-[#4A5568] text-sm mt-1">
+    <PageContainer>
+      <PageHeader
+        title="EIRs"
+        actions={
+          <ActionLink href="/admin/eirs/nuevo">
+            <Plus aria-hidden /> Cargar EIR
+          </ActionLink>
+        }
+        description={
+          <>
             {eirs.length} registros
             {sinRevisar > 0 && (
               <>
@@ -60,15 +71,9 @@ export default async function EirsPage({
                 </Link>
               </>
             )}
-          </p>
-        </div>
-        <Link
-          href="/admin/eirs/nuevo"
-          className="text-xs bg-[#C9A84C] text-[#0F1A2E] font-semibold px-4 py-2 rounded hover:bg-[#E8C96A] transition-colors self-start sm:self-auto"
-        >
-          + Cargar EIR
-        </Link>
-      </div>
+          </>
+        }
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={q ? `/admin/eirs?q=${q}` : "/admin/eirs"} className={filtroCls(!soloSinRevisar)}>Todos</Link>
@@ -78,72 +83,64 @@ export default async function EirsPage({
         >
           Sin revisar
         </Link>
-        <form method="get" className="flex gap-2 ml-auto">
+        <form method="get" className="flex w-full gap-2 sm:ml-auto sm:w-auto">
           {soloSinRevisar && <input type="hidden" name="revisado" value="false" />}
           <input
             name="q"
             defaultValue={q}
             placeholder="Contenedor, nro o booking"
-            className="border border-gray-200 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#C9A84C] text-[#0F1A2E] placeholder:text-gray-400"
+            className="min-w-0 flex-1 border border-gray-200 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-[#C9A84C] text-navy placeholder:text-gray-400"
           />
-          <button className="text-xs border border-gray-200 bg-white text-[#4A5568] px-3 py-1.5 rounded hover:bg-gray-50">
-            Buscar
+          <button className={actionClass("secondary")}>
+            <Search aria-hidden /> Buscar
           </button>
         </form>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
-        {eirs.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[#4A5568]">
-            No hay EIRs{q || soloSinRevisar ? " con ese filtro" : " cargados todavía"}.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-[10px] uppercase tracking-wider text-[#4A5568] border-b border-gray-100">
-                <th className="px-4 py-3">Fecha</th>
-                <th className="px-4 py-3">Nro.</th>
-                <th className="px-4 py-3">Movimiento</th>
-                <th className="px-4 py-3">Contenedor</th>
-                <th className="px-4 py-3">Armador / Buque</th>
-                <th className="px-4 py-3">Camión / Chofer</th>
-                <th className="px-4 py-3">Viaje</th>
-                <th className="px-4 py-3">Origen</th>
-              </tr>
-            </thead>
-            <tbody>
+      {eirs.length === 0 ? (
+        <EmptyState
+          icon={PackageCheck}
+          title={`No hay EIRs${q || soloSinRevisar ? " con ese filtro" : " cargados todavía"}`}
+          description="Los EIR que cargan los choferes desde la app o el admin aparecen acá."
+          action={<ActionLink href="/admin/eirs/nuevo">Cargar EIR</ActionLink>}
+        />
+      ) : (
+        <TableShell>
+          <table className={tableCls}>
+            <TableHead headers={["Fecha", "Nro.", "Movimiento", "Contenedor", "Armador / Buque", "Camión / Chofer", "Viaje", "Origen"]} />
+            <tbody className={tbodyCls}>
               {eirs.map((e) => (
-                <tr key={e.id} className="border-b border-gray-50 hover:bg-[#F8F8F4]">
+                <tr key={e.id} className={rowCls(false)}>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <Link href={`/admin/eirs/${e.id}`} className="text-[#1E3A5F] hover:underline">
+                    <Link href={`/admin/eirs/${e.id}`} className="text-navy-light hover:underline">
                       {fechaAR(e.fecha)}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 text-[#0F1A2E]">{e.numeroEIR ?? "—"}</td>
-                  <td className="px-4 py-3 text-[#4A5568]">{MOVIMIENTO_EIR_LABELS[e.movimiento] ?? e.movimiento}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-[#0F1A2E]">
+                  <td className="px-4 py-3 text-navy">{e.numeroEIR ?? "—"}</td>
+                  <td className="px-4 py-3 text-acero">{MOVIMIENTO_EIR_LABELS[e.movimiento] ?? e.movimiento}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-navy">
                     <Link href={`/admin/eirs/${e.id}`} className="hover:underline">{e.contenedorNum ?? "—"}</Link>
-                    {e.tipoContenedor && <span className="ml-1 text-[#4A5568]">{e.tipoContenedor}</span>}
+                    {e.tipoContenedor && <span className="ml-1 text-acero">{e.tipoContenedor}</span>}
                   </td>
-                  <td className="px-4 py-3 text-[#4A5568]">
+                  <td className="px-4 py-3 text-acero">
                     {[e.armador, e.buque].filter(Boolean).join(" · ") || "—"}
                   </td>
                   <td className="px-4 py-3 text-xs whitespace-nowrap">
                     {e.vehiculo ? (
-                      <span className="font-mono text-[#0F1A2E]">{e.vehiculo.patente}</span>
+                      <span className="font-mono text-navy">{e.vehiculo.patente}</span>
                     ) : (
                       <span className="text-gray-400 font-mono">{e.camionPatente ?? "—"}</span>
                     )}
                     <br />
                     {e.empleado ? (
-                      <span className="text-[#0F1A2E]">{[e.empleado.apellido, e.empleado.nombre].filter(Boolean).join(", ")}</span>
+                      <span className="text-navy">{[e.empleado.apellido, e.empleado.nombre].filter(Boolean).join(", ")}</span>
                     ) : (
                       <span className="text-gray-400">{e.choferNombre ?? "—"}</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
                     {e.viaje ? (
-                      <Link href={`/admin/viajes/${e.viaje.id}`} className="text-[#1E3A5F] hover:underline">
+                      <Link href={`/admin/viajes/${e.viaje.id}`} className="text-navy-light hover:underline">
                         {e.viaje.origen} → {e.viaje.destino}
                       </Link>
                     ) : (
@@ -151,19 +148,17 @@ export default async function EirsPage({
                     )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="text-xs text-[#4A5568]">{e.origen === "chofer" ? "Chofer" : "Admin"}</span>
+                    <span className="text-xs text-acero">{e.origen === "chofer" ? "Chofer" : "Admin"}</span>
                     {!e.revisado && (
-                      <span className="ml-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
-                        Sin revisar
-                      </span>
+                      <Pill tone="warning" className="ml-2">Sin revisar</Pill>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
-      </div>
-    </div>
+        </TableShell>
+      )}
+    </PageContainer>
   );
 }

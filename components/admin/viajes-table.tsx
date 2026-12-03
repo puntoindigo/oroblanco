@@ -6,6 +6,11 @@ import Link from "next/link";
 import { ESTADO_VIAJE_LABELS, ESTADO_VIAJE_COLORS } from "@/lib/constants";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
+import { Route } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ActionLink } from "@/components/ui/action";
+import { TableHead, TableShell, rowCls, tableCls, tbodyCls, tdCls } from "@/components/ui/table-shell";
+import { cn } from "@/lib/utils";
 
 type Vehiculo = { patente: string; marca: string; modelo: string } | null;
 type Viaje = {
@@ -98,15 +103,15 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
     <div className="space-y-4">
       {/* Filtros de período */}
       <div className="flex flex-wrap gap-1.5 items-center">
-        <span className="text-xs text-[#4A5568] font-medium mr-1">Período:</span>
+        <span className="text-xs text-acero font-medium mr-1">Período:</span>
         {PERIODOS.map((p) => (
           <button
             key={p.value}
             onClick={() => setPeriodo(p.value)}
             className={`text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${
               periodo === p.value
-                ? "bg-[#1E3A5F] text-white"
-                : "bg-white border border-gray-200 text-[#4A5568] hover:bg-gray-50"
+                ? "bg-navy text-white"
+                : "bg-white border border-navy/10 text-acero hover:bg-blanco"
             }`}
           >
             {p.label}
@@ -115,15 +120,15 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
       </div>
 
       {/* Filtros de estado */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         {ESTADOS_FILTER.map((e) => (
           <button
             key={e.value}
             onClick={() => setFiltro(e.value)}
-            className={`text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${
+            className={`shrink-0 text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${
               filtro === e.value
-                ? "bg-[#C9A84C] text-[#0F1A2E]"
-                : "bg-white border border-gray-200 text-[#4A5568] hover:bg-gray-50"
+                ? "bg-oro text-navy"
+                : "bg-white border border-navy/10 text-acero hover:bg-blanco"
             }`}
           >
             {e.label}
@@ -137,42 +142,23 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-10 text-center">
-          <div className="text-4xl mb-3">🚛</div>
-          <p className="text-[#4A5568] text-sm mb-4">
-            {filtro ? `No hay viajes en estado "${ESTADO_VIAJE_LABELS[filtro]}"` : "No hay viajes registrados"}
-          </p>
-          <Link
-            href="/admin/viajes/nuevo"
-            className="inline-block bg-[#C9A84C] text-[#0F1A2E] font-semibold px-5 py-2 rounded text-sm hover:bg-[#E8C96A] transition-colors"
-          >
-            Registrar primer viaje
-          </Link>
-        </div>
+        <EmptyState
+          icon={Route}
+          title={filtro ? `No hay viajes en estado "${ESTADO_VIAJE_LABELS[filtro]}"` : "No hay viajes en este período"}
+          description="Probá con otro período o estado, o registrá un viaje nuevo."
+          action={<ActionLink href="/admin/viajes/nuevo">Registrar viaje</ActionLink>}
+        />
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 bg-[#F8F8F4]">
-                  {["Estado", "Fecha", "Cliente", "Ruta", "Tipo", "Precio", "Vehículo", ""].map((h) => (
-                    <th key={h} className="text-left text-xs font-semibold text-[#4A5568] uppercase tracking-wider px-4 py-3">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
+        <TableShell footer={`${filtered.length} viaje${filtered.length !== 1 ? "s" : ""}`}>
+            <table className={tableCls}>
+              <TableHead headers={["Estado", "Fecha", "Cliente", "Ruta", "Tipo", "Precio", "Vehículo", ""]} />
+              <tbody className={tbodyCls}>
                 {filtered.map((v) => (
                   <tr
                     key={v.id}
-                    className={`border-b border-gray-50 transition-colors ${
-                      activeId === v.id
-                        ? "bg-[#C9A84C]/10 outline outline-1 outline-[#C9A84C]/40"
-                        : "hover:bg-[#F8F8F4]"
-                    }`}
+                    className={rowCls(activeId === v.id)}
                   >
-                    <td className="px-4 py-3">
+                    <td className={tdCls}>
                       <select
                         value={v.estado}
                         disabled={changingId === v.id}
@@ -186,38 +172,38 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
                         ))}
                       </select>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#4A5568] whitespace-nowrap">
+                    <td className={cn(tdCls, "text-xs text-acero whitespace-nowrap")}>
                       {v.fecha ? new Date(v.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" }) : "—"}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-[#0F1A2E]">{v.empresa?.trim() || v.cliente}</div>
-                      {v.clienteTel && <div className="text-xs text-[#4A5568]">{v.clienteTel}</div>}
+                    <td className={tdCls}>
+                      <div className="font-medium text-navy">{v.empresa?.trim() || v.cliente}</div>
+                      {v.clienteTel && <div className="text-xs text-acero">{v.clienteTel}</div>}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs">
-                      <span className="text-[#1E3A5F] font-medium">{v.origen}</span>
-                      <span className="text-[#4A5568] mx-1">→</span>
-                      <span className="text-[#1E3A5F] font-medium">{v.destino}</span>
+                    <td className={cn(tdCls, "whitespace-nowrap text-xs")}>
+                      <span className="text-navy-light font-medium">{v.origen}</span>
+                      <span className="text-acero mx-1">→</span>
+                      <span className="text-navy-light font-medium">{v.destino}</span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#4A5568]">{v.tipoCarga}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className={cn(tdCls, "text-xs text-acero")}>{v.tipoCarga}</td>
+                    <td className={cn(tdCls, "whitespace-nowrap")}>
                       {v.precio != null ? (
-                        <span className="text-sm font-semibold text-[#0F1A2E]">
+                        <span className="text-sm font-semibold text-navy">
                           ${v.precio.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       ) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#4A5568] font-mono">
+                    <td className={cn(tdCls, "text-xs text-acero font-mono")}>
                       {v.vehiculo?.patente ?? "—"}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className={tdCls}>
                       <div className="flex items-center gap-2">
-                        <Link href={`/admin/viajes/${v.id}`} className="text-xs text-[#1E3A5F] hover:text-[#C9A84C] transition-colors">
+                        <Link href={`/admin/viajes/${v.id}`} className="text-xs text-navy-light hover:text-oro transition-colors">
                           Editar
                         </Link>
                         <button
                           onClick={() => duplicarViaje(v.id)}
                           disabled={duplicatingId === v.id}
-                          className="text-xs text-[#4A5568] hover:text-[#1E3A5F] transition-colors disabled:opacity-50"
+                          className="text-xs text-acero hover:text-navy-light transition-colors disabled:opacity-50"
                           title="Duplicar como Pendiente"
                         >
                           {duplicatingId === v.id ? "..." : "Duplicar"}
@@ -231,8 +217,7 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
+        </TableShell>
       )}
     </div>
   );

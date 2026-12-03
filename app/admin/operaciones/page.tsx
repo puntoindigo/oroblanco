@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import OperacionesTablero from "@/components/admin/operaciones-tablero";
 import OperacionesRentabilidad from "@/components/admin/operaciones-rentabilidad";
 import { calcularRentabilidad, PERIODO_LABELS, tarjetasTablero, type Periodo } from "@/lib/rentabilidad";
@@ -18,18 +19,15 @@ export default async function OperacionesPage({
   const todos = sp.todos === "1";
 
   const tabCls = (activo: boolean) =>
-    `px-4 py-2 text-sm rounded-t border-b-2 transition-colors ${
-      activo ? "border-[#C9A84C] text-[#0F1A2E] font-semibold" : "border-transparent text-[#4A5568] hover:text-[#0F1A2E]"
+    `-mb-px px-4 py-2 text-sm border-b-2 transition-colors ${
+      activo ? "border-oro text-navy font-semibold" : "border-transparent text-acero hover:text-navy"
     }`;
 
   return (
-    <div className="p-6 sm:p-8">
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Operaciones</h1>
-        <p className="text-[#4A5568] text-sm mt-1">Seguimiento de viajes por estado y rentabilidad.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Operaciones" description="Seguimiento de viajes por estado y rentabilidad." className="mb-4 sm:mb-4" />
 
-      <div className="flex gap-1 border-b border-gray-200 mb-6">
+      <div className="mb-6 flex gap-1 overflow-x-auto border-b border-navy/10">
         <Link href="/admin/operaciones" className={tabCls(tab === "tablero")}>Tablero</Link>
         <Link href={`/admin/operaciones?tab=rentabilidad&periodo=${periodo}`} className={tabCls(tab === "rentabilidad")}>
           Rentabilidad
@@ -41,6 +39,6 @@ export default async function OperacionesPage({
       ) : (
         <OperacionesRentabilidad datos={await calcularRentabilidad(periodo)} periodo={periodo} />
       )}
-    </div>
+    </PageContainer>
   );
 }

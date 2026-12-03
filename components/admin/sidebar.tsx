@@ -1,28 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Globe, Keyboard, LogOut, Menu, X } from "lucide-react";
 import OBIsotipo from "@/components/OBIsotipo";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
+import { ADMIN_NAV, isNavActive, navForPath } from "@/lib/admin-nav";
+import { cn } from "@/lib/utils";
 
-const NAV = [
-  { href: "/admin", label: "Panel de control", icon: "📊", key: "H" },
-  { href: "/admin/viajes", label: "Viajes", icon: "🚛", key: "V" },
-  { href: "/admin/operaciones", label: "Operaciones", icon: "🗂️", key: "O" },
-  { href: "/admin/vehiculos", label: "Vehículos", icon: "🚐", key: "Q" },
-  { href: "/admin/eirs", label: "EIRs", icon: "📦", key: "I" },
-  { href: "/admin/pesadas", label: "Pesadas", icon: "⚖️", key: "W" },
-  { href: "/admin/gastos", label: "Gastos", icon: "💸", key: "G" },
-  { href: "/admin/facturas", label: "Facturas", icon: "🧾", key: "F" },
-  { href: "/admin/clientes", label: "Clientes", icon: "👤", key: "C" },
-  { href: "/admin/empleados", label: "Empleados", icon: "👷", key: "E" },
-  { href: "/admin/pagos", label: "Pagos / Cheques", icon: "💳", key: "P" },
-  { href: "/admin/documentos", label: "Documentos", icon: "📂", key: "D" },
-  { href: "/admin/vencimientos", label: "Vencimientos", icon: "⏰", key: "A" },
-  { href: "/admin/usuarios", label: "Usuarios", icon: "👥", key: "U" },
-  { href: "/admin/integraciones", label: "Integraciones", icon: "🔌", key: "" },
-];
+function Brand({ onClick }: { onClick?: () => void }) {
+  return (
+    <Link href="/admin" onClick={onClick} className="flex items-center gap-2.5">
+      <OBIsotipo size={30} />
+      <div>
+        <div className="font-heading text-[15px] font-bold leading-tight tracking-wide text-white">ORO BLANCO</div>
+        <div className="text-[9px] uppercase leading-none tracking-[0.22em] text-oro">Panel de gestión</div>
+      </div>
+    </Link>
+  );
+}
 
 export default function AdminSidebar({
   userEmail,
@@ -36,89 +33,130 @@ export default function AdminSidebar({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const { setHelpOpen } = useAdminKeyboardContext();
 
   const logoutUrl = "/api/auth/logout";
+  const current = navForPath(pathname);
 
-  const currentPage = NAV.find(({ href }) =>
-    href === "/admin" ? pathname === "/admin" : pathname.startsWith(href)
-  );
+  // Cerrar el menú móvil al navegar (incluye navegación por atajos de teclado).
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    if (mobileOpen) setMobileOpen(false);
+  }
 
-  const { setHelpOpen } = useAdminKeyboardContext();
+  // Bloquear el scroll del fondo con el menú abierto + Escape para cerrar.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileOpen]);
+
+  const close = () => setMobileOpen(false);
 
   const sidebarContent = (
     <>
-      <div className="px-4 py-5 border-b border-white/10">
-        <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2">
-          <OBIsotipo size={28} />
-          <div>
-            <div className="text-white font-bold text-sm leading-tight">ORO BLANCO</div>
-            <div className="text-[#C9A84C] text-[9px] tracking-widest uppercase leading-none">Admin</div>
-          </div>
-        </Link>
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+        <Brand onClick={close} />
+        <button
+          onClick={close}
+          className="rounded-md p-1.5 text-white/60 hover:bg-white/10 hover:text-white md:hidden"
+          aria-label="Cerrar menú"
+        >
+          <X className="size-5" />
+        </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1">
-        {NAV.map(({ href, label, icon, key }) => {
-          const active = href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={() => setMobileOpen(false)}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded text-sm transition-colors group ${
-                active
-                  ? "bg-[#C9A84C] text-[#0F1A2E] font-semibold"
-                  : "text-white/70 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <span>{icon}</span>
-              <span className="flex-1">{label}</span>
-              {key && (
-                <kbd className={`hidden md:inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-mono font-bold border transition-opacity ${
-                  active
-                    ? "bg-[#0F1A2E]/20 border-[#0F1A2E]/30 text-[#0F1A2E]/60"
-                    : "bg-white/10 border-white/20 text-white/60"
-                }`}>{key}</kbd>
-              )}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Menú principal">
+        {ADMIN_NAV.map((section) => (
+          <div key={section.id} className="mb-5 last:mb-0">
+            <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/35">
+              {section.label}
+            </div>
+            <ul className="space-y-0.5">
+              {section.items.map(({ href, label, icon: Icon, key }) => {
+                const active = isNavActive(href, pathname);
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      onClick={close}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
+                        active
+                          ? "bg-oro font-semibold text-navy shadow-sm"
+                          : "text-white/70 hover:bg-white/8 hover:text-white"
+                      )}
+                    >
+                      <Icon className={cn("size-4 shrink-0", active ? "text-navy" : "text-oro/80 group-hover:text-oro")} aria-hidden />
+                      <span className="flex-1 truncate">{label}</span>
+                      {key && (
+                        <kbd
+                          className={cn(
+                            "hidden h-5 w-5 items-center justify-center rounded border font-mono text-[10px] font-bold md:inline-flex",
+                            active ? "border-navy/25 bg-navy/10 text-navy/60" : "border-white/15 bg-white/5 text-white/45"
+                          )}
+                        >
+                          {key}
+                        </kbd>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <div className="px-3 py-4 border-t border-white/10 space-y-1">
+      <div className="shrink-0 space-y-0.5 border-t border-white/10 px-3 py-3">
         {userEmail && (
-          <div className="flex items-center gap-2 px-3 py-2">
+          <div className="flex items-center gap-2.5 px-3 py-2">
             {userPicture ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={userPicture} alt="" className="w-6 h-6 rounded-full" />
+              <img src={userPicture} alt="" className="h-7 w-7 rounded-full ring-1 ring-oro/40" />
             ) : (
-              <div className="w-6 h-6 rounded-full bg-[#C9A84C] flex items-center justify-center text-[#0F1A2E] text-xs font-bold">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-oro text-xs font-bold text-navy">
                 {(userName ?? userEmail)[0].toUpperCase()}
               </div>
             )}
-            <span className="text-white/50 text-xs truncate">{userName ?? userEmail}</span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-white/80">{userName ?? userEmail}</div>
+              {userName && <div className="truncate text-[10px] text-white/40">{userEmail}</div>}
+            </div>
           </div>
         )}
         <Link
           href="/"
           target="_blank"
-          className="flex items-center gap-2.5 px-3 py-2 rounded text-xs text-white/50 hover:text-white/80 transition-colors"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-white/55 transition-colors hover:bg-white/5 hover:text-white/85"
         >
-          <span>🌐</span> Ver sitio
+          <Globe className="size-4" aria-hidden /> Ver sitio
         </Link>
         <button
           onClick={() => setHelpOpen(true)}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs text-white/50 hover:text-white/80 transition-colors"
+          className="hidden w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-white/55 transition-colors hover:bg-white/5 hover:text-white/85 md:flex"
         >
-          <span>⌨️</span>
+          <Keyboard className="size-4" aria-hidden />
           <span className="flex-1 text-left">Atajos de teclado</span>
-          <kbd className="inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-mono font-bold bg-white/5 border border-white/10 text-white/30">?</kbd>
+          <kbd className="inline-flex h-5 w-5 items-center justify-center rounded border border-white/10 bg-white/5 font-mono text-[10px] font-bold text-white/35">
+            ?
+          </kbd>
         </button>
         <button
           onClick={() => setConfirmLogout(true)}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs text-white/50 hover:text-white/80 transition-colors"
+          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-white/55 transition-colors hover:bg-white/5 hover:text-white/85"
         >
-          <span>🚪</span> Cerrar sesión
+          <LogOut className="size-4" aria-hidden /> Cerrar sesión
         </button>
       </div>
     </>
@@ -126,48 +164,47 @@ export default function AdminSidebar({
 
   return (
     <>
-      {/* ── Mobile top bar ── */}
-      <div className="md:hidden fixed top-0 inset-x-0 z-30 h-14 bg-[#0F1A2E] border-b border-white/10 flex items-center justify-between px-4">
-        <Link href="/admin" className="flex items-center gap-2">
+      {/* ── Header móvil ── */}
+      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-white/10 bg-navy px-3 md:hidden">
+        <button
+          onClick={() => setMobileOpen(true)}
+          className="rounded-md p-2 text-white/85 hover:bg-white/10 hover:text-white"
+          aria-label="Abrir menú"
+          aria-expanded={mobileOpen}
+        >
+          <Menu className="size-5" />
+        </button>
+        <Link href="/admin" className="flex min-w-0 items-center gap-2">
           <OBIsotipo size={26} />
-          <div className="text-white font-bold text-sm">ORO BLANCO</div>
+          <span className="font-heading text-sm font-bold tracking-wide text-white">ORO BLANCO</span>
         </Link>
-        <div className="flex items-center gap-3">
-          {currentPage && (
-            <span className="text-white/50 text-xs">{currentPage.label}</span>
-          )}
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="text-white/80 p-1.5 hover:text-white"
-            aria-label="Abrir menú"
-          >
-            <div className="w-5 flex flex-col gap-1">
-              <span className="block h-0.5 bg-current" />
-              <span className="block h-0.5 bg-current" />
-              <span className="block h-0.5 bg-current" />
-            </div>
-          </button>
-        </div>
-      </div>
+        {current && (
+          <span className="ml-auto max-w-[45%] truncate rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-oro">
+            {current.item.label}
+          </span>
+        )}
+      </header>
 
       {/* ── Modal confirmación logout ── */}
       {confirmLogout && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60" onClick={() => setConfirmLogout(false)} />
-          <div className="relative bg-white rounded-xl shadow-xl p-6 w-full max-w-xs text-center">
-            <div className="text-3xl mb-3">🚪</div>
-            <h3 className="text-[#0F1A2E] font-bold text-base mb-1">¿Cerrar sesión?</h3>
-            <p className="text-[#4A5568] text-sm mb-5">Vas a salir del panel de administración.</p>
+          <div className="relative w-full max-w-xs rounded-xl bg-white p-6 text-center shadow-xl">
+            <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-oro/15 text-[#9C7F2E]">
+              <LogOut className="size-5" />
+            </div>
+            <h3 className="mb-1 text-base font-bold text-navy">¿Cerrar sesión?</h3>
+            <p className="mb-5 text-sm text-acero">Vas a salir del panel de administración.</p>
             <div className="flex gap-2">
               <button
                 onClick={() => setConfirmLogout(false)}
-                className="flex-1 border border-gray-200 text-[#4A5568] py-2 rounded text-sm hover:bg-gray-50 transition-colors"
+                className="flex-1 rounded-lg border border-gray-200 py-2 text-sm text-acero transition-colors hover:bg-gray-50"
               >
                 Cancelar
               </button>
               <a
                 href={logoutUrl}
-                className="flex-1 bg-[#0F1A2E] text-white py-2 rounded text-sm font-semibold hover:bg-[#1E3A5F] transition-colors"
+                className="flex-1 rounded-lg bg-navy py-2 text-sm font-semibold text-white transition-colors hover:bg-navy-light"
               >
                 Salir
               </a>
@@ -176,23 +213,17 @@ export default function AdminSidebar({
         </div>
       )}
 
-      {/* ── Mobile overlay backdrop ── */}
-      {mobileOpen && (
-        <div
-          className="md:hidden fixed inset-0 z-40 bg-black/60"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
+      {/* ── Fondo del menú móvil ── */}
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/60 md:hidden" onClick={close} aria-hidden />}
 
-      {/* ── Sidebar drawer ── */}
-      {/* Mobile: fixed slide-in; desktop: static */}
+      {/* ── Sidebar: drawer en móvil, columna fija en escritorio ── */}
       <aside
-        className={`
-          fixed inset-y-0 left-0 z-50 w-64 bg-[#0F1A2E] flex flex-col
-          transition-transform duration-200 ease-in-out
-          md:static md:w-56 md:z-auto md:translate-x-0 md:flex
-          ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
-        `}
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-navy transition-transform duration-200 ease-in-out",
+          "md:sticky md:top-0 md:z-auto md:h-screen md:w-60 md:max-w-none md:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+        )}
+        aria-label="Navegación del panel"
       >
         {sidebarContent}
       </aside>

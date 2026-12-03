@@ -16,9 +16,9 @@ export default async function AdminLayout({
 
   return (
     <AdminKeyboardProvider>
-      <div className="min-h-screen bg-[#F8F8F4] flex">
+      <div className="flex min-h-screen bg-blanco">
         <AdminSidebar userEmail={session.email} userName={session.name ?? undefined} userPicture={session.picture ?? undefined} />
-        <main className="flex-1 overflow-auto pt-14 md:pt-0">
+        <main className="min-w-0 flex-1 pt-14 md:pt-0">
           <AdminBreadcrumb />
           {children}
         </main>

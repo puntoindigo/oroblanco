@@ -262,3 +262,28 @@ export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date())
     };
   });
 }
+
+// ── Resumen de alertas (dashboard) ─────────────────────────────────────────
+
+export type TipoAlerta = "gps" | "sinFacturar" | "sinCobrar";
+
+/**
+ * Clasifica las alertas que ya calcula `tarjetasTablero` (no las recalcula): las de EN_CURSO/EN_TPR son
+ * de GPS, las de EIR_RECIBIDO son "sin facturar" y las de FACTURADO son "sin cobrar".
+ */
+export function tipoAlerta(estado: string): TipoAlerta | null {
+  if (estado === "EN_CURSO" || estado === "EN_TPR") return "gps";
+  if (estado === "EIR_RECIBIDO") return "sinFacturar";
+  if (estado === "FACTURADO") return "sinCobrar";
+  return null;
+}
+
+export function resumenAlertas(tarjetas: TarjetaViaje[]): Record<TipoAlerta, TarjetaViaje[]> {
+  const out: Record<TipoAlerta, TarjetaViaje[]> = { gps: [], sinFacturar: [], sinCobrar: [] };
+  for (const t of tarjetas) {
+    if (t.alertas.length === 0) continue;
+    const tipo = tipoAlerta(t.estado);
+    if (tipo) out[tipo].push(t);
+  }
+  return out;
+}

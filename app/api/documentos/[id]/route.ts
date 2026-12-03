@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseFechaDoc } from "@/lib/vencimientos";
+import { borrarArchivoBlob } from "@/lib/eir";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -24,13 +25,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   const doc = await prisma.documento.update({ where: { id }, data }).catch(() => null);
   if (!doc) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  return NextResponse.json(doc);
+  const { archivoUrl, ...publico } = doc;
+  return NextResponse.json({ ...publico, tieneArchivo: !!archivoUrl });
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { id } = await params;
-  await prisma.documento.delete({ where: { id } }).catch(() => null);
+  const doc = await prisma.documento.delete({ where: { id } }).catch(() => null);
+  if (doc?.archivoUrl) await borrarArchivoBlob(doc.archivoUrl, "documentos");
   return NextResponse.json({ ok: true });
 }
