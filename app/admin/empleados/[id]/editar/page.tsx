@@ -21,6 +21,8 @@ export default async function EditarEmpleadoPage({ params }: { params: Promise<{
     fechaIngreso: emp.fechaIngreso ? emp.fechaIngreso.toISOString().split("T")[0] : "",
     activo: emp.activo,
     vehiculoId: emp.vehiculoId ?? "",
+    cbu: emp.cbu ?? "",
+    alias: emp.alias ?? "",
   };
   const vehiculos = await vehiculosParaAsignar(emp.id);
 

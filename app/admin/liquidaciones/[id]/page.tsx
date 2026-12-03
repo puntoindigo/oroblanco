@@ -31,7 +31,7 @@ export default async function LiquidacionPage({ params }: { params: Promise<{ id
   const liq = await prisma.liquidacion.findUnique({
     where: { id },
     include: {
-      empleado: { select: { nombre: true, apellido: true, cuit: true, legajo: true, categoria: true } },
+      empleado: { select: { nombre: true, apellido: true, cuit: true, legajo: true, categoria: true, cbu: true, alias: true } },
       adelantosGastos: {
         select: { id: true, fecha: true, descripcion: true, monto: true, nroComprobante: true },
         orderBy: { fecha: "asc" },
@@ -107,6 +107,16 @@ export default async function LiquidacionPage({ params }: { params: Promise<{ id
           {liq.empleado.cuit && (
             <p>
               <span className="text-acero">CUIT/CUIL:</span> {liq.empleado.cuit}
+            </p>
+          )}
+          {liq.empleado.alias && (
+            <p>
+              <span className="text-acero">Alias:</span> <span className="font-mono">{liq.empleado.alias}</span>
+            </p>
+          )}
+          {liq.empleado.cbu && (
+            <p>
+              <span className="text-acero">CBU/CVU:</span> <span className="font-mono">{liq.empleado.cbu}</span>
             </p>
           )}
           {liq.empleado.legajo && (

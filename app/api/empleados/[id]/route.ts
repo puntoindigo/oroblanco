@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { datosCobro } from "@/lib/cuenta-bancaria";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -16,6 +17,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (categoria !== undefined) data.categoria = categoria ?? null;
   if (activo !== undefined) data.activo = activo;
   if (fechaIngreso !== undefined) data.fechaIngreso = fechaIngreso ? new Date(fechaIngreso) : null;
+  const cobro = datosCobro(body);
+  if (cobro.error) return NextResponse.json({ error: cobro.error }, { status: 400 });
+  Object.assign(data, cobro.data);
   if (vehiculoId !== undefined) {
     if (vehiculoId !== null && typeof vehiculoId !== "string") return NextResponse.json({ error: "Vehículo inválido" }, { status: 400 });
     data.vehiculoId = vehiculoId || null;

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton } from "@/components/ui/action";
+import { cbuDigitosOk, normalizarCbu } from "@/lib/cuenta-bancaria";
 import { CheckField, Field, FormActions, FormMessage, FormSection, Input, Select } from "@/components/ui/form";
 
 const CATEGORIAS = [
@@ -21,6 +22,8 @@ type EmpleadoValues = {
   fechaIngreso: string;
   activo: boolean;
   vehiculoId: string;
+  cbu: string;
+  alias: string;
 };
 
 export type VehiculoOpcion = { id: string; patente: string; marca: string; modelo: string; activo: boolean; choferes: string[] };
@@ -39,6 +42,8 @@ const EMPTY: EmpleadoValues = {
   fechaIngreso: "",
   activo: true,
   vehiculoId: "",
+  cbu: "",
+  alias: "",
 };
 
 export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Props) {
@@ -51,6 +56,11 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
   function set(key: keyof EmpleadoValues, val: string | boolean) {
     setV((prev) => ({ ...prev, [key]: val }));
   }
+
+  const cbuDig = normalizarCbu(v.cbu) ?? "";
+  const cbuAviso = cbuDig && !cbuDigitosOk(cbuDig)
+    ? cbuDig.length !== 22 ? `Tiene ${cbuDig.length} dígitos: un CBU/CVU tiene 22.` : "Los dígitos verificadores no coinciden: revisá que esté bien copiado."
+    : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,6 +75,8 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
       fechaIngreso: v.fechaIngreso || null,
       activo: v.activo,
       vehiculoId: v.vehiculoId || null,
+      cbu: v.cbu.trim() || null,
+      alias: v.alias.trim() || null,
     };
 
     try {
@@ -100,6 +112,31 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
           </Field>
           <Field label="CUIL">
             <Input type="text" value={v.cuit} onChange={(e) => set("cuit", e.target.value)} placeholder="20-12345678-9" />
+          </Field>
+        </FormSection>
+
+        <FormSection title="Datos para pagarle" description="CBU/CVU o alias de la cuenta donde cobra (con uno alcanza).">
+          <Field label="CBU / CVU" error={cbuAviso ?? undefined}>
+            <Input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={v.cbu}
+              onChange={(e) => set("cbu", e.target.value)}
+              placeholder="22 dígitos"
+              className="font-mono"
+            />
+          </Field>
+          <Field label="Alias">
+            <Input
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              value={v.alias}
+              onChange={(e) => set("alias", e.target.value)}
+              placeholder="nombre.apellido.banco"
+              className="font-mono"
+            />
           </Field>
         </FormSection>
 

@@ -62,6 +62,8 @@ model Empleado {
   categoria     String?
   activo        Boolean       @default(true)
   fechaIngreso  DateTime?
+  cbu           String? // CBU o CVU (22 dígitos) para pagarle
+  alias         String? // alias bancario
   vehiculoId    String? // vehículo que maneja habitualmente
   vehiculo      Vehiculo?     @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
   createdAt     DateTime      @default(now())
