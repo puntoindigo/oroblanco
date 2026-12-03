@@ -145,6 +145,20 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
     setOrden((o) => (o.col === col ? { col, dir: o.dir === "asc" ? "desc" : "asc" } : { col, dir: "asc" }));
   }
 
+  async function cambiarTpr(v: Vehiculo, tpr: string) {
+    const antes = v.tpr ?? null;
+    setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, tpr: tpr || null } : x)));
+    const res = await fetch(`/api/vehiculos/${v.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tpr }),
+    });
+    if (!res.ok) {
+      setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, tpr: antes } : x)));
+      alert("No se pudo guardar el estado en TPR");
+    }
+  }
+
   async function toggleActivo(v: Vehiculo) {
     const res = await fetch(`/api/vehiculos/${v.id}`, {
       method: "PATCH",
@@ -260,11 +274,21 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
                     <tr key={v.id} className={rowCls(activeId === v.id, !v.activo ? "opacity-60" : undefined)}>
                       <td className="px-4 py-3 font-mono font-semibold text-navy">
                         <Link href={href} className="hover:underline">{v.patente}</Link>
-                        {v.tpr !== "habilitado" && v.tpr !== "no_va" && (
-                          <span className={cn("block font-sans text-[10px] font-semibold", v.tpr ? "text-amber-700" : "text-acero")}>
-                            {v.tpr === "pendiente" ? "TPR: pendiente" : v.tpr === "no_registrado" ? "TPR: falta alta" : "TPR: sin indicar"}
-                          </span>
-                        )}
+                        <select
+                          value={v.tpr ?? ""}
+                          onChange={(e) => cambiarTpr(v, e.target.value)}
+                          aria-label={`Estado en TPR de ${v.patente}`}
+                          className={cn(
+                            "mt-0.5 block max-w-full cursor-pointer rounded border-0 bg-transparent p-0 font-sans text-[10px] font-semibold focus:ring-1 focus:ring-oro",
+                            v.tpr === "habilitado" ? "text-green-700" : v.tpr === "no_va" ? "text-acero" : v.tpr ? "text-amber-700" : "text-red-600"
+                          )}
+                        >
+                          <option value="">TPR: sin indicar</option>
+                          <option value="habilitado">TPR: habilitado</option>
+                          <option value="pendiente">TPR: pendiente</option>
+                          <option value="no_registrado">TPR: falta alta</option>
+                          <option value="no_va">No entra a TPR</option>
+                        </select>
                       </td>
                       <td className="px-4 py-3 text-navy">
                         {v.marca} {v.modelo}

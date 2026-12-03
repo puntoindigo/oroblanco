@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { blobConfigurado, subirArchivoBlob, tipoPorMagicBytes } from "@/lib/eir";
-import { leerDocumento, nombreDocumento, textoBusqueda, TIPOS_VEHICULO_DOC, vincularLectura } from "@/lib/documento-ia";
+import { blobConfigurado, borrarArchivoBlob, ocrEIR, subirArchivoBlob, subirFotoEIR, tipoPorMagicBytes } from "@/lib/eir";
+import { crearEirAdmin } from "@/lib/eir-crear";
+import { crearPesadaDesdeOCR, ocrPesada } from "@/lib/pesada";
+import { leerDocumento, nombreDocumento, textoBusqueda, TIPOS_DERIVADOS, TIPOS_VEHICULO_DOC, vincularLectura } from "@/lib/documento-ia";
 import { parseFechaDoc } from "@/lib/vencimientos";
 
 export const maxDuration = 120;
@@ -48,6 +50,16 @@ export async function POST(req: NextRequest) {
 
   const nombreArchivo = (archivo.name || "documento").replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 120);
   const l = r?.lectura ?? null;
+
+  // Foto de un EIR o de un ticket de pesada: va a su sección con su propio OCR (mismo flujo que la carga en lote).
+  if (l && TIPOS_DERIVADOS.has(l.tipo) && tipoArchivo !== "application/pdf") {
+    const derivado = await derivar(l.tipo as "eir" | "pesada", buf, tipoArchivo);
+    if (derivado) {
+      await borrarArchivoBlob(archivoUrl, "documentos"); // la copia en documentos/ ya no hace falta
+      return NextResponse.json(derivado, { status: 201 });
+    }
+  }
+
   const { vehiculoId, empleadoId } = l ? await vincularLectura(l) : { vehiculoId: null, empleadoId: null };
   const venc = l?.vencimiento ? parseFechaDoc(l.vencimiento) : null;
   const fecha = l?.fechaEmision ? parseFechaDoc(l.fechaEmision) : null;
@@ -67,7 +79,7 @@ export async function POST(req: NextRequest) {
     }
     return tx.documento.create({
       data: {
-        tipo: l?.tipo ?? "otro",
+        tipo: l && !TIPOS_DERIVADOS.has(l.tipo) ? l.tipo : "otro",
         nombre: l ? nombreDocumento(l, nombreArchivo) : nombreArchivo,
         archivoUrl,
         archivoTipo: tipoArchivo,
@@ -102,4 +114,40 @@ export async function POST(req: NextRequest) {
     },
     { status: 201 }
   );
+}
+
+/** Crea el EIR o el ticket de pesada desde la foto. null si no se pudo ni guardar la foto ni leerla. */
+async function derivar(tipo: "eir" | "pesada", buf: Buffer, mediaType: string) {
+  const log = (e: unknown) => {
+    console.error("[documentos/subir] OCR", tipo, e instanceof Error ? e.message : e);
+    return null;
+  };
+  if (tipo === "eir") {
+    const [fotoUrl, ocr] = await Promise.all([
+      subirFotoEIR(buf, mediaType, "eirs").catch(() => null),
+      ocrEIR(buf, mediaType).catch(log),
+    ]);
+    if (!fotoUrl && !ocr?.campos) return null;
+    const { eir, vinculo } = await crearEirAdmin(ocr, fotoUrl);
+    return {
+      derivado: "eir" as const,
+      id: eir.id,
+      href: `/admin/eirs/${eir.id}`,
+      resumen: [`EIR ${eir.numeroEIR ?? "sin número"}`, eir.contenedorNum, vinculo ? "ligado a un viaje" : "sin viaje: revisalo"].filter(Boolean).join(" · "),
+      leido: !!ocr?.campos,
+    };
+  }
+  const [fotoUrl, ocr] = await Promise.all([
+    subirFotoEIR(buf, mediaType, "pesadas").catch(() => null),
+    ocrPesada(buf, mediaType).catch(log),
+  ]);
+  if (!fotoUrl && !ocr?.campos) return null;
+  const p = await crearPesadaDesdeOCR(ocr, fotoUrl, { origen: "admin", viajeIdFijo: null, contenedorFallback: null });
+  return {
+    derivado: "pesada" as const,
+    id: p.ticket.id,
+    href: "/admin/pesadas",
+    resumen: ["Ticket de pesada", p.via ? "ligado a un viaje" : "sin viaje: revisalo"].join(" · "),
+    leido: p.ocrOk,
+  };
 }

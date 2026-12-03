@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { leerFoto, ocrEIR, subirFotoEIR, type CamposEIR, type ResultadoOCR } from "@/lib/eir";
+import { leerFoto, ocrEIR, subirFotoEIR } from "@/lib/eir";
+import { crearEir } from "@/lib/eir-crear";
 import { marcarEirRecibido, tokenDeHeader, viajePorToken, choferExcedioSubidas } from "@/lib/tracking";
-import { vincularEmpleado, vincularVehiculo, vincularViaje } from "@/lib/vinculos";
+import { vincularViaje } from "@/lib/vinculos";
 
 export const maxDuration = 120;
 
@@ -79,51 +79,4 @@ export async function POST(req: NextRequest) {
   if (viajeId) await marcarEirRecibido(viajeId);
 
   return NextResponse.json({ ok: true, eir, ocrOk: !!c, vinculo, duplicado: eir.numeroDuplicado });
-}
-
-async function crearEir(
-  c: CamposEIR | null,
-  ocr: ResultadoOCR | null,
-  ocrRaw: Prisma.InputJsonObject | null,
-  archivoUrl: string | null,
-  opts: { origen: "admin" | "chofer"; viajeId: string | null; contenedorFallback: string | null }
-) {
-  // Si el número ya existe (foto repetida), no lo pisamos: queda sin número para revisar.
-  const numeroDuplicado = c?.numeroEIR
-    ? !!(await prisma.eIR.findUnique({ where: { numeroEIR: c.numeroEIR }, select: { id: true } }))
-    : false;
-  const [vehiculoId, empleadoId] = await Promise.all([
-    vincularVehiculo(c?.camionPatente),
-    vincularEmpleado(c?.choferNombre),
-  ]);
-  const eir = await prisma.eIR.create({
-    data: {
-      vehiculoId,
-      empleadoId,
-      numeroEIR: c?.numeroEIR && !numeroDuplicado ? c.numeroEIR : null,
-      fecha: c?.fecha ? new Date(c.fecha) : new Date(),
-      movimiento: c?.movimiento ?? "OTRO",
-      contenedorNum: c?.contenedorNum ?? opts.contenedorFallback,
-      tipoContenedor: c?.tipoContenedor ?? null,
-      tara: c?.tara ?? null,
-      mgw: c?.mgw ?? null,
-      armador: c?.armador ?? null,
-      buque: c?.buque ?? null,
-      voyageNum: c?.voyageNum ?? null,
-      booking: c?.booking ?? null,
-      destino: c?.destino ?? null,
-      mercaderia: c?.mercaderia ?? null,
-      precintos: c?.precintos ?? null,
-      observaciones: c?.observaciones ?? null,
-      camionPatente: c?.camionPatente ?? null,
-      choferNombre: c?.choferNombre ?? null,
-      archivoUrl,
-      ocrRaw: ocr && ocrRaw ? ocrRaw : undefined,
-      origen: opts.origen,
-      revisado: false,
-      viajeId: opts.viajeId,
-    },
-    select: { id: true, numeroEIR: true, contenedorNum: true, movimiento: true, viajeId: true, vehiculoId: true, empleadoId: true },
-  });
-  return { ...eir, numeroDuplicado };
 }

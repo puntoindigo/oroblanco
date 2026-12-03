@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Building2, Car, CheckCircle2, Download, Eye, FileUp, Loader2, Pencil, Search, Share2, Trash2, User, X, XCircle,
+  Building2, Camera, Car, CheckCircle2, Download, Eye, FileUp, Loader2, Pencil, Search, Share2, Trash2, User, X, XCircle,
 } from "lucide-react";
 import { Input, Select } from "@/components/ui/form";
 import { Pill } from "@/components/ui/pill";
@@ -81,7 +81,7 @@ function puntaje(d: DocExplorer, palabras: string[]): number {
   return total;
 }
 
-type Subida = { id: number; nombre: string; estado: "subiendo" | "ok" | "error"; detalle?: string };
+type Subida = { id: number; nombre: string; estado: "subiendo" | "ok" | "error"; detalle?: string; href?: string };
 
 export default function DocumentosExplorer({
   documentos: inicial,
@@ -127,8 +127,8 @@ export default function DocumentosExplorer({
     for (const f of lista) {
       const id = ++contador.current;
       setSubidas((s) => [{ id, nombre: f.name, estado: "subiendo" as const }, ...s].slice(0, 20));
-      const fin = (estado: Subida["estado"], detalle: string) =>
-        setSubidas((s) => s.map((x) => (x.id === id ? { ...x, estado, detalle } : x)));
+      const fin = (estado: Subida["estado"], detalle: string, href?: string) =>
+        setSubidas((s) => s.map((x) => (x.id === id ? { ...x, estado, detalle, href } : x)));
       try {
         let archivo: Blob = f;
         if (f.type.startsWith("image/")) archivo = await achicarFoto(f, 2400, 0.88);
@@ -139,6 +139,11 @@ export default function DocumentosExplorer({
         const res = await fetch("/api/documentos/subir", { method: "POST", body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
+        if (data.derivado) {
+          // EIR o ticket de pesada: quedó en su sección, no en Documentos.
+          fin(data.leido ? "ok" : "error", `${data.resumen}${data.leido ? "" : " — no se pudieron leer los datos"}`, data.href);
+          continue;
+        }
         const nuevo: DocExplorer = {
           id: data.id, tipo: data.tipo, nombre: data.nombre, emisor: data.emisor, numero: data.numero,
           fecha: data.fecha, vencimiento: data.vencimiento, notas: data.notas, textoBusqueda: data.textoBusqueda,
@@ -211,31 +216,44 @@ export default function DocumentosExplorer({
         ))}
       </div>
 
-      {/* Subida */}
-      <label
-        onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
-        onDragLeave={() => setArrastrando(false)}
-        onDrop={(e) => { e.preventDefault(); setArrastrando(false); if (e.dataTransfer.files.length) void subirArchivos(e.dataTransfer.files); }}
-        className={cn(
-          "flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-4 py-4 transition-colors",
-          arrastrando ? "border-oro bg-oro/10" : "border-oro/40 bg-blanco hover:border-oro"
-        )}
-      >
-        <FileUp className="size-7 shrink-0 text-oro" aria-hidden />
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-navy">Subir documentos (podés elegir varios)</span>
-          <span className="block text-xs text-acero">
-            ART, F.931, pólizas, VTV, licencias, cédulas… El sistema reconoce qué es, de quién es y cuándo vence. PDF, JPG o PNG hasta 4 MB.
+      {/* Subida: foto con la cámara del celular o archivos (arrastrar o elegir) */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr]">
+        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-navy px-5 py-4 text-sm font-semibold text-oro hover:bg-navy-light sm:hidden">
+          <Camera className="size-5" aria-hidden /> Sacar foto de un documento
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            onChange={(e) => { if (e.target.files?.length) void subirArchivos(e.target.files); e.target.value = ""; }}
+          />
+        </label>
+        <label
+          onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
+          onDragLeave={() => setArrastrando(false)}
+          onDrop={(e) => { e.preventDefault(); setArrastrando(false); if (e.dataTransfer.files.length) void subirArchivos(e.dataTransfer.files); }}
+          className={cn(
+            "flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-4 py-4 transition-colors sm:col-span-2",
+            arrastrando ? "border-oro bg-oro/10" : "border-oro/40 bg-blanco hover:border-oro"
+          )}
+        >
+          <FileUp className="size-7 shrink-0 text-oro" aria-hidden />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-navy">Subir fotos o archivos (podés elegir varios)</span>
+            <span className="block text-xs text-acero">
+              ART, F.931, pólizas, VTV, licencias, cédulas… y también EIR y tickets de pesada, que van solos a su sección.
+              El sistema reconoce qué es, de quién es y cuándo vence. PDF, JPG o PNG hasta 4 MB.
+            </span>
           </span>
-        </span>
-        <input
-          type="file"
-          multiple
-          className="sr-only"
-          accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-          onChange={(e) => { if (e.target.files?.length) void subirArchivos(e.target.files); e.target.value = ""; }}
-        />
-      </label>
+          <input
+            type="file"
+            multiple
+            className="sr-only"
+            accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png"
+            onChange={(e) => { if (e.target.files?.length) void subirArchivos(e.target.files); e.target.value = ""; }}
+          />
+        </label>
+      </div>
 
       {subidas.length > 0 && (
         <ul className="space-y-1.5">
@@ -250,6 +268,9 @@ export default function DocumentosExplorer({
               )}
               <span className="min-w-0 text-navy">
                 {s.estado === "subiendo" ? `Leyendo ${s.nombre}…` : s.detalle}
+                {s.href && (
+                  <> · <a href={s.href} className="font-semibold text-navy-light underline">Ver</a></>
+                )}
               </span>
             </li>
           ))}

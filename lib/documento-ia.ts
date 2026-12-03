@@ -33,7 +33,13 @@ const DESCRIPCIONES: Record<string, string> = {
   dni: "DNI de una persona",
   alta_temprana: "constancia de alta temprana / Mi Simplificación de un empleado",
   otro: "cualquier otro documento",
+  // No son "documentos": van a su propia sección.
+  eir: "EIR (Equipment Interchange Receipt / comprobante de entrega o recepción de contenedor en la terminal)",
+  pesada: "ticket de balanza / pesada de un camión o contenedor",
 };
+
+/** Tipos que la subida deriva a su sección (EIR, pesadas) en lugar de guardarlos como Documento. */
+export const TIPOS_DERIVADOS = new Set(["eir", "pesada"]);
 
 const PROMPT = `Sos un asistente administrativo de una empresa argentina de transporte de contenedores.
 Mirá el documento y devolvé SOLO un objeto JSON (sin texto alrededor), con null en lo que no figure:
@@ -76,7 +82,7 @@ const codigo = (v: unknown) => {
 export function parsearLectura(raw: string): LecturaDocumento | null {
   const j = extraerJSON(raw);
   if (!j) return null;
-  const tipo = typeof j.tipo === "string" && TIPOS_DOCUMENTO[j.tipo] ? j.tipo : "otro";
+  const tipo = typeof j.tipo === "string" && (TIPOS_DOCUMENTO[j.tipo] || TIPOS_DERIVADOS.has(j.tipo)) ? j.tipo : "otro";
   const patentes = Array.isArray(j.patentes)
     ? [...new Set(j.patentes.map(normalizarPatente).filter((p): p is string => !!p && p.length >= 5 && p.length <= 10))].slice(0, 50)
     : [];
