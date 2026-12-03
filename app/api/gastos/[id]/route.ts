@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { INCLUDE_VINCULOS_GASTO, motivoBloqueoGasto } from "@/lib/gastos";
+import { INCLUDE_GASTO_LISTA, INCLUDE_VINCULOS_GASTO, motivoBloqueoGasto, validarCambiosGasto } from "@/lib/gastos";
 
 type Params = { params: Promise<{ id: string }> };
 const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -32,28 +32,31 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const bloqueo = await chequearEditable(id, "editar");
   if (bloqueo) return bloqueo;
 
-  const body = await req.json().catch(() => null);
-  if (!body || typeof body !== "object") return NextResponse.json({ error: "Body inválido" }, { status: 400 });
-  if (body.empleadoId && (typeof body.empleadoId !== "string" || !ID_RE.test(body.empleadoId))) {
-    return NextResponse.json({ error: "Empleado inválido" }, { status: 400 });
+  const v = validarCambiosGasto(await req.json().catch(() => null));
+  if ("error" in v) return NextResponse.json({ error: v.error }, { status: 400 });
+  const data = v.ok;
+
+  // Las FK se chequean antes para devolver un 404 claro en vez de un 500 de Prisma.
+  if (data.empleadoId) {
+    const emp = await prisma.empleado.findUnique({ where: { id: data.empleadoId }, select: { id: true } });
+    if (!emp) return NextResponse.json({ error: "Empleado no encontrado" }, { status: 404 });
+  }
+  if (data.vehiculoId) {
+    const veh = await prisma.vehiculo.findUnique({ where: { id: data.vehiculoId }, select: { id: true } });
+    if (!veh) return NextResponse.json({ error: "Vehículo no encontrado" }, { status: 404 });
+  }
+  if (data.viajeId) {
+    const via = await prisma.viaje.findUnique({ where: { id: data.viajeId }, select: { id: true } });
+    if (!via) return NextResponse.json({ error: "Viaje no encontrado" }, { status: 404 });
   }
 
   // El where repite las condiciones de "libre" para que una vinculación concurrente no se pise.
   const upd = await prisma.gasto.updateMany({
     where: { id, liquidacion: null, mantenimiento: null, factura: null, liquidacionAdelantoId: null },
-    data: {
-      ...(body.fecha && { fecha: new Date(body.fecha) }),
-      ...(body.descripcion && { descripcion: body.descripcion }),
-      ...(body.monto !== undefined && { monto: parseFloat(body.monto) }),
-      ...(body.tipo && { tipo: body.tipo }),
-      ...(body.nroComprobante !== undefined && { nroComprobante: body.nroComprobante || null }),
-      ...(body.vehiculoId !== undefined && { vehiculoId: body.vehiculoId || null }),
-      ...(body.viajeId !== undefined && { viajeId: body.viajeId || null }),
-      ...(body.empleadoId !== undefined && { empleadoId: body.empleadoId || null }),
-    },
+    data,
   });
   if (upd.count !== 1) return NextResponse.json({ error: "El gasto se vinculó a otro registro" }, { status: 409 });
-  return NextResponse.json(await prisma.gasto.findUnique({ where: { id } }));
+  return NextResponse.json(await prisma.gasto.findUnique({ where: { id }, include: INCLUDE_GASTO_LISTA }));
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {

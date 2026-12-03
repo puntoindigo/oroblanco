@@ -3,6 +3,7 @@
 // ayuda de components/admin/AdminKeyboardHelp.tsx. Una entrada sin `key` no tiene atajo.
 import type { LucideIcon } from "lucide-react";
 import {
+  FileBarChart,
   FileText,
   AlarmClock,
   Car,
@@ -73,6 +74,7 @@ export const ADMIN_NAV: NavSection[] = [
       { href: "/admin/gastos", label: "Gastos", icon: Wallet, key: "G" },
       // Liquidaciones: la página (app/admin/liquidaciones) la construye otro trabajo en paralelo.
       { href: "/admin/liquidaciones", label: "Liquidaciones", icon: FileSpreadsheet, key: "L" },
+      { href: "/admin/reportes", label: "Reportes", icon: FileBarChart, key: "" },
     ],
   },
   {

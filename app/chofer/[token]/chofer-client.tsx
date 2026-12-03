@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Camera, CheckCircle2, FileText, Flag, Loader2, MapPin, Navigation, Scale, Square } from "lucide-react";
 import { achicarFoto } from "@/lib/imagen-cliente";
 
 const INTERVALO_MS = 30_000;
@@ -24,6 +25,18 @@ function horaAR(d: Date) {
   });
 }
 
+/** "recién", "hace 25 s", "hace 3 min", "hace 1 h". */
+function haceTxt(desde: Date, ahora: number) {
+  const s = Math.max(0, Math.round((ahora - desde.getTime()) / 1000));
+  if (s < 10) return "recién";
+  if (s < 60) return `hace ${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `hace ${m} min`;
+  return `hace ${Math.floor(m / 60)} h`;
+}
+
+type EstadoGps = { tono: "ok" | "aviso" | "error" | "apagado"; titulo: string; detalle?: string };
+
 export default function ChoferClient({
   token,
   origen,
@@ -41,6 +54,9 @@ export default function ChoferClient({
   const [errorGps, setErrorGps] = useState("");
   const [ultimoEnvio, setUltimoEnvio] = useState<Date | null>(null);
   const [enTerminal, setEnTerminal] = useState(false);
+  const [sinPermiso, setSinPermiso] = useState(false);
+  // Reloj solo para refrescar el "último envío hace X" en pantalla (no afecta el envío).
+  const [ahora, setAhora] = useState(() => Date.now());
   const watchRef = useRef<number | null>(null);
   const ultimoEnvioRef = useRef(0);
   const enviandoRef = useRef(false);
@@ -90,6 +106,7 @@ export default function ChoferClient({
       return;
     }
     setErrorGps("");
+    setSinPermiso(false);
     setEstado("Buscando señal GPS…");
     ultimoEnvioRef.current = 0;
     watchRef.current = navigator.geolocation.watchPosition(
@@ -97,6 +114,7 @@ export default function ChoferClient({
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           detener();
+          setSinPermiso(true);
           setErrorGps("Permiso de ubicación denegado. Activalo en la configuración del navegador y volvé a intentar.");
         } else {
           setErrorGps("No se pudo obtener la ubicación. Se reintenta…");
@@ -131,6 +149,12 @@ export default function ChoferClient({
     };
   }, []);
 
+  useEffect(() => {
+    if (!compartiendo) return;
+    const t = setInterval(() => setAhora(Date.now()), 5_000);
+    return () => clearInterval(t);
+  }, [compartiendo]);
+
   // ── EIR ──
   const [subiendo, setSubiendo] = useState(false);
   const [resultadoEir, setResultadoEir] = useState("");
@@ -155,10 +179,10 @@ export default function ChoferClient({
       const eir = data.eir as { contenedorNum?: string | null; movimiento?: string | null } | undefined;
       if (data.ocrOk && eir?.contenedorNum) {
         setResultadoEir(
-          `Recibido ✓ Contenedor ${eir.contenedorNum}${eir.movimiento ? ` · ${MOVIMIENTOS[eir.movimiento] ?? eir.movimiento}` : ""}`
+          `Recibido. Contenedor ${eir.contenedorNum}${eir.movimiento ? ` · ${MOVIMIENTOS[eir.movimiento] ?? eir.movimiento}` : ""}`
         );
       } else {
-        setResultadoEir("Recibido ✓ Lo revisa la oficina.");
+        setResultadoEir("Recibido. Lo revisa la oficina.");
       }
     } catch (e) {
       setErrorEir(e instanceof Error ? e.message : "No se pudo subir la foto");
@@ -191,8 +215,8 @@ export default function ChoferClient({
       const peso = p?.pesoNeto ?? p?.pesoBruto;
       setResultadoPesada(
         data.ocrOk && peso != null
-          ? `Recibido ✓ ${peso.toLocaleString("es-AR")} kg ${p?.pesoNeto != null ? "neto" : "bruto"}`
-          : "Recibido ✓ Lo revisa la oficina."
+          ? `Recibido. ${peso.toLocaleString("es-AR")} kg ${p?.pesoNeto != null ? "neto" : "bruto"}`
+          : "Recibido. Lo revisa la oficina."
       );
     } catch (e) {
       setErrorPesada(e instanceof Error ? e.message : "No se pudo subir la foto");
@@ -201,70 +225,120 @@ export default function ChoferClient({
     }
   }
 
+  // ── Estado del GPS para mostrar ──
+  const atrasado = ultimoEnvio != null && ahora - ultimoEnvio.getTime() > INTERVALO_MS * 3;
+  const gps: EstadoGps = sinPermiso
+    ? { tono: "error", titulo: "Sin permiso de ubicación", detalle: "Activá la ubicación para este sitio en el navegador y tocá de nuevo el botón." }
+    : !compartiendo
+      ? errorGps
+        ? { tono: "error", titulo: "Ubicación apagada", detalle: errorGps }
+        : { tono: "apagado", titulo: "Ubicación apagada", detalle: "Tocá el botón para empezar." }
+      : !ultimoEnvio
+        ? { tono: "aviso", titulo: estado || "Buscando señal GPS…", detalle: errorGps || "Puede tardar unos segundos." }
+        : errorGps
+          ? { tono: "aviso", titulo: "Activo, con problemas", detalle: errorGps }
+          : atrasado
+            ? { tono: "aviso", titulo: "Activo, sin envíos recientes", detalle: "Revisá la señal y no cierres esta pantalla." }
+            : { tono: "ok", titulo: "Activo: la oficina te ve" };
+
+  const tonoCls: Record<EstadoGps["tono"], string> = {
+    ok: "border-green-400/40 bg-green-500/10 text-green-200",
+    aviso: "border-amber-300/40 bg-amber-400/10 text-amber-100",
+    error: "border-red-400/40 bg-red-500/10 text-red-200",
+    apagado: "border-white/15 bg-white/5 text-white/70",
+  };
+  const puntoCls: Record<EstadoGps["tono"], string> = {
+    ok: "bg-green-400 animate-pulse",
+    aviso: "bg-amber-300 animate-pulse",
+    error: "bg-red-400",
+    apagado: "bg-white/40",
+  };
+
+  const btnFoto = (ocupado: boolean) =>
+    `flex w-full min-h-16 items-center justify-center gap-3 rounded-2xl px-4 text-lg font-bold cursor-pointer select-none transition-transform active:scale-[0.98] focus-within:ring-4 focus-within:ring-[#C9A84C]/50 ${
+      ocupado ? "bg-white/15 text-white/60 cursor-wait" : "bg-white text-[#0F1A2E]"
+    }`;
+
   return (
-    <div className="space-y-5">
-      <div className="bg-white/5 border border-white/10 rounded-xl p-4">
-        <div className="text-white/50 text-[11px] uppercase tracking-wider mb-1">Viaje</div>
-        <div className="font-semibold text-lg">
-          {origen} → {destino}
+    <div className="space-y-4">
+      {/* Viaje */}
+      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Tu viaje</div>
+        <div className="text-xl font-bold leading-snug break-words">
+          {origen} <span className="text-[#C9A84C]">→</span> {destino}
         </div>
-        {contenedor && <div className="text-[#C9A84C] font-mono text-sm mt-1">Contenedor {contenedor}</div>}
+        {contenedor && (
+          <div className="mt-2 inline-block rounded-lg bg-[#C9A84C]/15 px-2.5 py-1 font-mono text-base text-[#E8C96A]">
+            {contenedor}
+          </div>
+        )}
       </div>
 
       {enTerminal && (
-        <div role="status" aria-live="polite" className="bg-[#C9A84C] text-[#0F1A2E] rounded-xl p-4 font-bold text-lg leading-snug">
-          🏁 Estás en la terminal TPR — acordate de subir el EIR
-          <p className="font-normal text-sm mt-1">Usá el botón &quot;Subir foto del EIR&quot; de abajo apenas te lo entreguen.</p>
+        <div role="status" aria-live="polite" className="flex gap-3 rounded-2xl bg-[#C9A84C] p-4 text-[#0F1A2E] shadow-lg shadow-black/30">
+          <Flag className="mt-0.5 size-7 shrink-0" aria-hidden />
+          <div>
+            <p className="text-lg font-extrabold leading-snug">Estás en la terminal TPR</p>
+            <p className="mt-1 text-base">Cuando te den el EIR, sacale una foto con el botón de abajo.</p>
+          </div>
         </div>
       )}
 
       {/* GPS */}
-      <section className="bg-white/5 border border-white/10 rounded-xl p-4">
-        <h2 className="font-bold mb-1">📍 Ubicación</h2>
-        <p className="text-white/60 text-sm mb-4">
-          Dejá esta pantalla abierta mientras manejás para que la oficina vea dónde está el camión.
-        </p>
+      <section className="rounded-2xl border border-white/10 bg-white/5 p-4">
+        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
+          <MapPin className="size-5 text-[#C9A84C]" aria-hidden /> Ubicación
+        </h2>
+
+        <div role="status" aria-live="polite" className={`mb-4 rounded-xl border px-3 py-3 ${tonoCls[gps.tono]}`}>
+          <p className="flex items-center gap-2 text-base font-semibold">
+            <span className={`inline-block size-2.5 shrink-0 rounded-full ${puntoCls[gps.tono]}`} aria-hidden />
+            {gps.titulo}
+          </p>
+          {gps.detalle && <p className="mt-1 text-sm opacity-90">{gps.detalle}</p>}
+          {ultimoEnvio && compartiendo && (
+            <p className="mt-1 text-sm opacity-80">
+              Último envío: {haceTxt(ultimoEnvio, ahora)} ({horaAR(ultimoEnvio)})
+            </p>
+          )}
+        </div>
+
         {!compartiendo ? (
           <button
             type="button"
             onClick={iniciar}
-            className="w-full bg-[#C9A84C] text-[#0F1A2E] font-bold text-lg py-4 rounded-xl active:scale-[0.98] transition-transform"
+            className="flex w-full min-h-16 items-center justify-center gap-3 rounded-2xl bg-[#C9A84C] px-4 text-lg font-extrabold text-[#0F1A2E] shadow-lg shadow-black/20 transition-transform active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#E8C96A]/60"
           >
-            Compartir ubicación
+            <Navigation className="size-6" aria-hidden /> Compartir ubicación
           </button>
         ) : (
           <button
             type="button"
             onClick={detener}
-            className="w-full border-2 border-white/30 text-white font-bold text-lg py-4 rounded-xl"
+            className="flex w-full min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-white/25 px-4 text-base font-bold text-white transition-transform active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
           >
-            Detener
+            <Square className="size-5" aria-hidden /> Dejar de compartir
           </button>
         )}
-        {estado && (
-          <p className="mt-3 text-sm text-green-300 flex items-center gap-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-green-400 animate-pulse" /> {estado}
-          </p>
-        )}
-        {ultimoEnvio && <p className="mt-1 text-xs text-white/50">Último envío: {horaAR(ultimoEnvio)}</p>}
-        {errorGps && <p className="mt-3 text-sm text-red-300">{errorGps}</p>}
+        <p className="mt-3 text-sm text-white/60">
+          Dejá esta pantalla abierta mientras manejás. Si la cerrás, la oficina deja de verte.
+        </p>
       </section>
 
       {/* EIR */}
-      <section className="bg-white/5 border border-white/10 rounded-xl p-4">
-        <h2 className="font-bold mb-1">📄 Foto del EIR</h2>
-        <p className="text-white/60 text-sm mb-4">Sacale una foto clara y derecha al comprobante de la terminal.</p>
-        <label
-          className={`block w-full text-center font-bold text-lg py-4 rounded-xl cursor-pointer ${
-            subiendo ? "bg-white/20 text-white/60" : "bg-white text-[#0F1A2E]"
-          }`}
-        >
-          {subiendo ? "Subiendo y leyendo…" : "📷 Subir foto del EIR"}
+      <section className="rounded-2xl border border-white/10 bg-white/5 p-4">
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-bold">
+          <FileText className="size-5 text-[#C9A84C]" aria-hidden /> Foto del EIR
+        </h2>
+        <p className="mb-4 text-sm text-white/60">El papel que te da la terminal. Foto clara, derecha y con buena luz.</p>
+        <label className={btnFoto(subiendo)}>
+          {subiendo ? <Loader2 className="size-6 animate-spin" aria-hidden /> : <Camera className="size-6" aria-hidden />}
+          {subiendo ? "Enviando…" : "Foto del EIR"}
           <input
             type="file"
             accept="image/*"
             capture="environment"
-            className="hidden"
+            className="sr-only"
             disabled={subiendo}
             onChange={(e) => {
               void subirEir(e.target.files?.[0]);
@@ -272,25 +346,32 @@ export default function ChoferClient({
             }}
           />
         </label>
-        {resultadoEir && <p className="mt-3 text-sm text-green-300">{resultadoEir}</p>}
-        {errorEir && <p className="mt-3 text-sm text-red-300">{errorEir}</p>}
+        {resultadoEir && (
+          <p role="status" className="mt-3 flex items-start gap-2 text-base text-green-300">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden /> {resultadoEir}
+          </p>
+        )}
+        {errorEir && (
+          <p role="alert" className="mt-3 flex items-start gap-2 text-base text-red-300">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden /> {errorEir.replace(/\.$/, "")}. Probá de nuevo.
+          </p>
+        )}
       </section>
 
       {/* Ticket de pesada */}
-      <section className="bg-white/5 border border-white/10 rounded-xl p-4">
-        <h2 className="font-bold mb-1">⚖️ Ticket de pesada</h2>
-        <p className="text-white/60 text-sm mb-4">Foto del ticket de la balanza, con los pesos bien legibles.</p>
-        <label
-          className={`block w-full text-center font-bold text-lg py-4 rounded-xl cursor-pointer ${
-            subiendoPesada ? "bg-white/20 text-white/60" : "bg-white text-[#0F1A2E]"
-          }`}
-        >
-          {subiendoPesada ? "Subiendo y leyendo…" : "📷 Subir ticket de pesada"}
+      <section className="rounded-2xl border border-white/10 bg-white/5 p-4">
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-bold">
+          <Scale className="size-5 text-[#C9A84C]" aria-hidden /> Ticket de pesada
+        </h2>
+        <p className="mb-4 text-sm text-white/60">El ticket de la balanza. Que se lean bien los kilos.</p>
+        <label className={btnFoto(subiendoPesada)}>
+          {subiendoPesada ? <Loader2 className="size-6 animate-spin" aria-hidden /> : <Camera className="size-6" aria-hidden />}
+          {subiendoPesada ? "Enviando…" : "Ticket de pesada"}
           <input
             type="file"
             accept="image/*"
             capture="environment"
-            className="hidden"
+            className="sr-only"
             disabled={subiendoPesada}
             onChange={(e) => {
               void subirPesada(e.target.files?.[0]);
@@ -298,9 +379,19 @@ export default function ChoferClient({
             }}
           />
         </label>
-        {resultadoPesada && <p className="mt-3 text-sm text-green-300">{resultadoPesada}</p>}
-        {errorPesada && <p className="mt-3 text-sm text-red-300">{errorPesada}</p>}
+        {resultadoPesada && (
+          <p role="status" className="mt-3 flex items-start gap-2 text-base text-green-300">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden /> {resultadoPesada}
+          </p>
+        )}
+        {errorPesada && (
+          <p role="alert" className="mt-3 flex items-start gap-2 text-base text-red-300">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden /> {errorPesada.replace(/\.$/, "")}. Probá de nuevo.
+          </p>
+        )}
       </section>
+
+      <p className="pb-4 text-center text-xs text-white/40">¿Algún problema? Llamá a la oficina.</p>
     </div>
   );
 }

@@ -209,18 +209,33 @@ export async function subirFotoEIR(
   return subirArchivoBlob(imagen, mediaType, carpeta);
 }
 
-/** true si la URL apunta a un blob de Vercel (para aceptar archivoUrl desde el cliente). */
-/** Subdominio del Blob store propio (BLOB_STORE_ID "store_XXXX" → "xxxx"); sin él, cualquiera. */
-function hostStore(): string {
+/** Subdominio del Blob store propio (BLOB_STORE_ID "store_XXXX" → "xxxx"); null si no está configurado. */
+function hostStore(): string | null {
   const id = process.env.BLOB_STORE_ID?.trim().replace(/^store_/i, "").toLowerCase();
-  return id && /^[a-z0-9]+$/.test(id) ? id : "[a-z0-9-]+";
+  return id && /^[a-z0-9]+$/.test(id) ? id : null;
 }
 
+/**
+ * true si la URL es un blob del store propio dentro de `carpeta`. Se parsea la URL (no regex sobre el
+ * texto): https, host exacto, sin query ni hash, y un path sin `..` ni separadores codificados.
+ */
 export function esUrlBlob(u: unknown, carpeta: CarpetaBlob = "eirs"): u is string {
-  return (
-    typeof u === "string" &&
-    new RegExp(`^https://${hostStore()}\\.(?:private|public)\\.blob\\.vercel-storage\\.com/${carpeta}/`).test(u)
-  );
+  if (typeof u !== "string" || u.length > 500) return false;
+  let url: URL;
+  try {
+    url = new URL(u);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.search || url.hash || url.username || url.password || url.port) return false;
+  const m = url.hostname.match(/^([a-z0-9-]+)\.(?:private|public)\.blob\.vercel-storage\.com$/);
+  if (!m) return false;
+  const propio = hostStore();
+  if (propio && m[1] !== propio) return false;
+  // `new URL` ya resolvió los `..` literales; si el path cambió o trae codificaciones raras, se rechaza.
+  if (url.href !== u) return false;
+  if (/%2e|%2f|%5c|\.\./i.test(url.pathname)) return false;
+  return url.pathname.startsWith(`/${carpeta}/`) && url.pathname.length > carpeta.length + 2;
 }
 
 export async function leerFotoEIR(url: string) {

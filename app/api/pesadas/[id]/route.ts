@@ -5,6 +5,7 @@ import { getSession } from "@/lib/session";
 import { esNoEncontrado, logBorrado } from "@/lib/auditoria";
 import { completarVgmViaje, dataPesadaDesdeBody } from "@/lib/pesada";
 import { vincularVehiculo } from "@/lib/vinculos";
+import { borrarArchivoBlob } from "@/lib/eir";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -50,11 +51,21 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { id } = await params;
+  let archivoUrl: string | null = null;
   try {
-    await prisma.ticketPesada.delete({ where: { id } });
+    ({ archivoUrl } = await prisma.ticketPesada.delete({ where: { id }, select: { archivoUrl: true } }));
   } catch (e) {
     if (esNoEncontrado(e)) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
     throw e;
+  }
+  // Borra también el archivo del Blob privado, salvo que otro registro use la misma URL.
+  // borrarArchivoBlob no lanza: si el blob ya no existe, el borrado del registro igual queda OK.
+  if (archivoUrl) {
+    const [mismo, otro] = await Promise.all([
+      prisma.ticketPesada.count({ where: { archivoUrl } }),
+      prisma.eIR.count({ where: { archivoUrl } }),
+    ]).catch(() => [1, 0]);
+    if (mismo + otro === 0) await borrarArchivoBlob(archivoUrl, "pesadas");
   }
   logBorrado("pesada", id, session.email);
   return NextResponse.json({ ok: true });

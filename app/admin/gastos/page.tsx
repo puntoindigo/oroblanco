@@ -4,7 +4,8 @@ import { useState, useEffect, useMemo } from "react";
 import { TIPOS_GASTO } from "@/lib/constants";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
-import { Wallet } from "lucide-react";
+import Link from "next/link";
+import { Lock, Wallet } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { actionClass } from "@/components/ui/action";
@@ -92,7 +93,7 @@ export default function GastosPage() {
   }
 
   const listItems = useMemo(
-    () => gastos.map((g) => ({ id: g.id, href: "/admin/gastos" })),
+    () => gastos.map((g) => ({ id: g.id, href: motivoBloqueoGasto(g) ? "/admin/gastos" : `/admin/gastos/${g.id}/editar` })),
     [gastos]
   );
   useKeyboardList(listItems, "/admin/gastos");
@@ -196,14 +197,32 @@ export default function GastosPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <button
-                        onClick={() => deleteGasto(g.id)}
-                        disabled={!!motivoBloqueoGasto(g)}
-                        title={motivoBloqueoGasto(g) ?? "Borrar gasto"}
-                        className="text-xs text-red-400 hover:text-red-600 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:text-gray-300"
-                      >
-                        Borrar
-                      </button>
+                      {motivoBloqueoGasto(g) ? (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs text-gray-400 cursor-help whitespace-nowrap"
+                          title={`No se puede editar ni borrar: ${motivoBloqueoGasto(g)}`}
+                          aria-label={`Bloqueado: ${motivoBloqueoGasto(g)}`}
+                        >
+                          <Lock className="size-3.5" aria-hidden /> Bloqueado
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-3 whitespace-nowrap">
+                          <Link
+                            href={`/admin/gastos/${g.id}/editar`}
+                            className="text-xs font-medium text-navy-light hover:text-oro"
+                            title="Editar gasto"
+                          >
+                            Editar
+                          </Link>
+                          <button
+                            onClick={() => deleteGasto(g.id)}
+                            title="Borrar gasto"
+                            className="text-xs text-red-400 hover:text-red-600"
+                          >
+                            Borrar
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

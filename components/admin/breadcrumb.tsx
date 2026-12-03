@@ -19,6 +19,9 @@ const SINGULAR: Record<string, { s: string; f?: boolean }> = {
   pagos: { s: "pago" },
 };
 
+// Subpáginas fijas de /admin/reportes (no son ids de entidad).
+const REPORTES: Record<string, string> = { iva: "Libro IVA", resumen: "Resumen mensual" };
+
 type Crumb = { label: string; href: string | null };
 
 function buildCrumbs(segments: string[]): Crumb[] {
@@ -43,6 +46,8 @@ function buildCrumbs(segments: string[]): Crumb[] {
       i++;
     } else if (seg === "editar") {
       crumbs.push({ label: "Editar", href });
+    } else if (section === "reportes" && REPORTES[seg]) {
+      crumbs.push({ label: REPORTES[seg], href });
     } else {
       // Id de entidad con página de detalle.
       const label = section === "clientes" ? "Perfil" : sing ? `Detalle de ${sing.s}` : "Detalle";

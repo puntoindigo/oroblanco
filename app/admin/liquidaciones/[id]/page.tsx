@@ -30,13 +30,23 @@ export default async function LiquidacionPage({ params }: { params: Promise<{ id
 
   const liq = await prisma.liquidacion.findUnique({
     where: { id },
-    include: { empleado: { select: { nombre: true, apellido: true, cuit: true, legajo: true, categoria: true } } },
+    include: {
+      empleado: { select: { nombre: true, apellido: true, cuit: true, legajo: true, categoria: true } },
+      adelantosGastos: {
+        select: { id: true, fecha: true, descripcion: true, monto: true, nroComprobante: true },
+        orderBy: { fecha: "asc" },
+      },
+    },
   });
   if (!liq) notFound();
 
   const detalle = (Array.isArray(liq.detalle) ? liq.detalle : []) as unknown as DetalleViaje[];
   const chofer = nombreEmpleado(liq.empleado);
   const estado = liq.estado as EstadoLiquidacion;
+  const adelantosGastos = liq.adelantosGastos;
+  const totalAdelantosGastos = Math.round(adelantosGastos.reduce((acc, g) => acc + g.monto, 0) * 100) / 100;
+  // Parte de los adelantos cargada a mano (no viene de gastos registrados).
+  const adelantosOtros = Math.round((liq.adelantos - totalAdelantosGastos) * 100) / 100;
   const modoTxt =
     (MODOS_LIQUIDACION[liq.modo as ModoLiquidacion] ?? liq.modo) +
     (liq.modo === "porcentaje" ? ` — ${liq.porcentaje}%` : liq.montoPorViaje != null ? ` — ${pesos(liq.montoPorViaje)}` : "");
@@ -133,6 +143,45 @@ export default async function LiquidacionPage({ params }: { params: Promise<{ id
             ))}
           </tbody>
         </table>
+
+        {(adelantosGastos.length > 0 || liq.adelantos > 0) && (
+          <section className="mb-5">
+            <h2 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-acero">Adelantos descontados</h2>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-navy/15 text-left text-[11px] uppercase tracking-wider text-acero">
+                  <th className="py-2 pr-2">Fecha</th>
+                  <th className="py-2 pr-2">Concepto</th>
+                  <th className="py-2 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {adelantosGastos.map((g) => (
+                  <tr key={g.id} className="border-b border-navy/5">
+                    <td className="py-1.5 pr-2 whitespace-nowrap">{f(g.fecha)}</td>
+                    <td className="py-1.5 pr-2">
+                      {g.descripcion}
+                      {g.nroComprobante && <span className="ml-1 text-xs text-acero">(comp. {g.nroComprobante})</span>}
+                    </td>
+                    <td className="py-1.5 text-right">{pesos(g.monto)}</td>
+                  </tr>
+                ))}
+                {adelantosOtros > 0.005 && (
+                  <tr className="border-b border-navy/5">
+                    <td className="py-1.5 pr-2 text-acero">—</td>
+                    <td className="py-1.5 pr-2 text-acero">Otros adelantos (cargados a mano)</td>
+                    <td className="py-1.5 text-right">{pesos(adelantosOtros)}</td>
+                  </tr>
+                )}
+                {adelantosGastos.length === 0 && adelantosOtros <= 0.005 && (
+                  <tr>
+                    <td colSpan={3} className="py-1.5 text-xs text-acero">Sin detalle de gastos.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </section>
+        )}
 
         <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
           <div className="flex justify-between">

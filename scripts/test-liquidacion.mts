@@ -16,6 +16,7 @@ import {
   pendientesPorTipo,
   validarEntradaMantenimiento,
 } from "../lib/mantenimiento-calculo";
+import { validarCambiosGasto } from "../lib/gastos";
 
 let fallas = 0;
 const ok = (c: unknown, m: string) => {
@@ -160,6 +161,22 @@ ok("error" in validarEntradaMantenimiento({ ...mb, proximaFecha: "2026-11-01" })
 ok("error" in validarEntradaMantenimiento({ ...mb, costo: "" }), "registrar gasto sin costo");
 ok("ok" in validarEntradaMantenimiento({ ...mb, costo: "", registrarGasto: false, proximaFecha: "" }), "sin costo ni gasto ni próxima fecha");
 ok("error" in validarEntradaMantenimiento({ ...mb, proveedor: "x".repeat(201) }), "proveedor demasiado largo");
+
+// ── Gastos: validación del PATCH
+const g1 = validarCambiosGasto({ fecha: "2026-12-01", descripcion: " Gasoil ", monto: "1500,5", tipo: "COMBUSTIBLE", nroComprobante: "", vehiculoId: "", empleadoId: "emp_1" });
+ok("ok" in g1 && g1.ok.monto === 1500.5 && g1.ok.descripcion === "Gasoil" && g1.ok.nroComprobante === null && g1.ok.vehiculoId === null && g1.ok.empleadoId === "emp_1" && g1.ok.fecha?.toISOString() === "2026-12-01T00:00:00.000Z", "gasto válido");
+ok("ok" in validarCambiosGasto({}) && Object.keys((validarCambiosGasto({}) as { ok: object }).ok).length === 0, "PATCH vacío no cambia nada");
+ok("error" in validarCambiosGasto(null), "body nulo");
+ok("error" in validarCambiosGasto({ monto: "0" }), "monto 0");
+ok("error" in validarCambiosGasto({ monto: "-5" }), "monto negativo");
+ok("error" in validarCambiosGasto({ monto: "abc" }), "monto no numérico");
+ok("error" in validarCambiosGasto({ monto: "" }), "monto vacío");
+ok("error" in validarCambiosGasto({ fecha: "2026-02-30" }), "fecha inexistente");
+ok("error" in validarCambiosGasto({ fecha: "01/12/2026" }), "fecha en otro formato");
+ok("error" in validarCambiosGasto({ descripcion: "   " }), "descripción vacía");
+ok("error" in validarCambiosGasto({ tipo: "VIAJE" }), "tipo inválido");
+ok("error" in validarCambiosGasto({ empleadoId: "x y" }), "empleadoId con caracteres inválidos");
+ok("error" in validarCambiosGasto({ empleadoId: 5 }), "empleadoId no string");
 
 console.log(fallas ? `\n${fallas} FALLAS` : "\nTodo OK");
 process.exit(fallas ? 1 : 0);

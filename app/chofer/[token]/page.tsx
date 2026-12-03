@@ -1,8 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { viajePorToken } from "@/lib/tracking";
 import ChoferClient from "./chofer-client";
 
 export const dynamic = "force-dynamic";
+
+export const viewport: Viewport = { themeColor: "#0F1A2E", width: "device-width", initialScale: 1 };
 
 export const metadata: Metadata = {
   title: "Oro Blanco · Viaje",
@@ -15,12 +17,17 @@ export default async function ChoferPage({ params }: { params: Promise<{ token: 
   const viaje = await viajePorToken(token);
 
   return (
-    <main className="min-h-screen bg-[#0F1A2E] text-white px-4 py-6">
-      <div className="max-w-md mx-auto">
-        <div className="mb-6">
-          <div className="font-bold text-lg leading-tight">ORO BLANCO</div>
-          <div className="text-[#C9A84C] text-[10px] tracking-widest uppercase">Transporte y logística</div>
-        </div>
+    <main className="min-h-dvh bg-[#0F1A2E] px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-white antialiased">
+      <div className="mx-auto max-w-md">
+        <header className="mb-5 flex items-center gap-3 border-b border-[#C9A84C]/25 pb-4">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-[#C9A84C] text-lg font-black text-[#0F1A2E]" aria-hidden>
+            OB
+          </div>
+          <div>
+            <div className="text-lg font-bold leading-tight tracking-wide">ORO BLANCO</div>
+            <div className="text-[10px] uppercase tracking-[0.2em] text-[#C9A84C]">Transporte y logística</div>
+          </div>
+        </header>
         {viaje ? (
           <ChoferClient
             token={token}
@@ -29,10 +36,9 @@ export default async function ChoferPage({ params }: { params: Promise<{ token: 
             contenedor={viaje.contenedorNum}
           />
         ) : (
-          <div className="bg-white/5 border border-white/10 rounded-xl p-6 text-center">
-            <div className="text-3xl mb-2">⛔</div>
-            <h1 className="font-bold text-lg mb-1">Link inválido o vencido</h1>
-            <p className="text-white/60 text-sm">Pedile a la oficina un link nuevo para este viaje.</p>
+          <div className="rounded-2xl border border-red-400/30 bg-red-500/10 p-6 text-center">
+            <h1 className="mb-2 text-xl font-bold">Este link no funciona</h1>
+            <p className="text-base text-white/70">Puede que el viaje ya esté cerrado. Pedile a la oficina un link nuevo.</p>
           </div>
         )}
       </div>
