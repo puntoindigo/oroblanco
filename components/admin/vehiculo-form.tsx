@@ -52,7 +52,8 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        // Editando no se manda `tpr`: se guarda aparte desde la tarjeta TPR de la ficha.
+        body: JSON.stringify(isEdit ? { ...form, tpr: undefined } : form),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? `Error al guardar (${res.status})`);
@@ -121,14 +122,15 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
           )}
         </FormSection>
 
-        <FormSection title="Terminal TPR" description="Si entra a la terminal, tiene que estar dado de alta y con la documentación aprobada en DocUX.">
+        {/* En la ficha el estado TPR se cambia al toque desde su tarjeta; acá solo al crear. */}
+        {!isEdit && <FormSection title="Terminal TPR" description="Si entra a la terminal, tiene que estar dado de alta y con la documentación aprobada en DocUX.">
           <Field label="Estado en TPR" span="full">
             <Select value={form.tpr} onChange={(e) => setForm({ ...form, tpr: e.target.value })}>
               <option value="">— Sin indicar —</option>
               {Object.entries(ESTADOS_TPR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </Select>
           </Field>
-        </FormSection>
+        </FormSection>}
 
         <FormSection title="Seguro y datos técnicos">
           <Field label="Compañía de seguro">

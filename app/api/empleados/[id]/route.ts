@@ -8,7 +8,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const body = await req.json();
 
-  const { nombre, apellido, cuit, categoria, fechaIngreso, activo } = body;
+  const { nombre, apellido, cuit, categoria, fechaIngreso, activo, vehiculoId } = body;
   const data: Record<string, unknown> = {};
   if (nombre !== undefined) data.nombre = nombre;
   if (apellido !== undefined) data.apellido = apellido ?? null;
@@ -16,9 +16,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (categoria !== undefined) data.categoria = categoria ?? null;
   if (activo !== undefined) data.activo = activo;
   if (fechaIngreso !== undefined) data.fechaIngreso = fechaIngreso ? new Date(fechaIngreso) : null;
+  if (vehiculoId !== undefined) {
+    if (vehiculoId !== null && typeof vehiculoId !== "string") return NextResponse.json({ error: "Vehículo inválido" }, { status: 400 });
+    data.vehiculoId = vehiculoId || null;
+  }
 
-  const emp = await prisma.empleado.update({ where: { id }, data });
-  return NextResponse.json(emp);
+  try {
+    const emp = await prisma.empleado.update({ where: { id }, data });
+    return NextResponse.json(emp);
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "P2003") return NextResponse.json({ error: "El vehículo elegido no existe" }, { status: 400 });
+    if (code === "P2025") return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+    throw e;
+  }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

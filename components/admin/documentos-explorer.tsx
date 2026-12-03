@@ -352,8 +352,12 @@ function FilaDocumento({
           </p>
         </div>
         {vto && (
-          <Pill className={ESTADO_VTO_COLOR[vto.estado]} title={textoDias(vto.dias)}>
+          <Pill
+            className={ESTADO_VTO_COLOR[vto.estado]}
+            title={`${textoDias(vto.dias)}. Pasa a "por vencer" ${TIPOS_DOCUMENTO[d.tipo]?.alertaDias ?? 30} días antes.`}
+          >
             {ESTADO_VTO_LABEL[vto.estado]} · {fechaCorta(d.vencimiento)}
+            {vto.estado !== "vigente" && vto.dias != null && <span className="font-normal"> · {textoDias(vto.dias)}</span>}
           </Pill>
         )}
         <div className="flex w-full items-center gap-1 sm:w-auto">

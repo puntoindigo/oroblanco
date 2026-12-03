@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ShieldCheck, ShieldAlert, ShieldX } from "lucide-react";
+import { ShieldCheck, ShieldAlert, ShieldX, UserRound } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import VehiculoForm from "@/components/admin/vehiculo-form";
 import BorrarVehiculo from "./borrar-vehiculo";
+import EstadoTpr from "./estado-tpr";
 import DocVehiculoLector from "@/components/admin/doc-vehiculo-lector";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
@@ -26,10 +27,12 @@ export default async function EditarVehiculoPage({ params }: Props) {
         select: { id: true, tipo: true, nombre: true, emisor: true, numero: true, fecha: true, vencimiento: true, archivoUrl: true, url: true },
         orderBy: [{ vencimiento: "desc" }, { createdAt: "desc" }],
       },
+      choferes: { select: { id: true, nombre: true, apellido: true, activo: true }, orderBy: { apellido: "asc" } },
+      eirs: { select: { fecha: true }, orderBy: { fecha: "desc" }, take: 1 },
     },
   });
   if (!vehiculo) notFound();
-  const { documentos, ...datos } = vehiculo;
+  const { documentos, choferes, eirs, ...datos } = vehiculo;
   const seguro = estadoSeguro(documentos, vehiculo.ciaSeguro);
   const faltan = OBLIGATORIOS.vehiculo.filter((t) => !documentos.some((d) => d.tipo === t));
 
@@ -56,7 +59,7 @@ export default async function EditarVehiculoPage({ params }: Props) {
       />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* key: si el lector actualiza el vehículo, el form se rearma con los datos nuevos (no pisa con los viejos). */}
-        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro, datos.tpr].join("|")} vehiculo={datos} />
+        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro].join("|")} vehiculo={datos} />
 
         <div className="space-y-5">
           <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${seguroCls}`}>
@@ -67,6 +70,32 @@ export default async function EditarVehiculoPage({ params }: Props) {
                 {seguro.compania ? `Compañía: ${seguro.compania}` : "Compañía sin cargar"}
                 {seguro.vence && ` · cubierto hasta ${fechaCorta(seguro.vence)} (${textoDias(seguro.dias)})`}
               </p>
+            </div>
+          </div>
+
+          <EstadoTpr id={vehiculo.id} tpr={vehiculo.tpr} ultimoEir={eirs[0]?.fecha.toISOString() ?? null} />
+
+          <div className="flex items-start gap-3 rounded-xl border border-navy/10 bg-white px-4 py-3 text-sm">
+            <UserRound className="mt-0.5 size-5 shrink-0 text-acero" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-semibold text-navy">Chofer asignado</p>
+              {choferes.length ? (
+                <p className="text-xs">
+                  {choferes.map((c, i) => (
+                    <span key={c.id}>
+                      {i > 0 && " · "}
+                      <Link href={`/admin/empleados/${c.id}/editar`} className="text-navy-light hover:underline">
+                        {c.apellido ? `${c.apellido}, ${c.nombre}` : c.nombre}
+                      </Link>
+                      {!c.activo && <span className="text-acero"> (inactivo)</span>}
+                    </span>
+                  ))}
+                </p>
+              ) : (
+                <p className="text-xs text-acero">
+                  Ninguno. Se asigna desde la ficha del <Link href="/admin/empleados" className="text-navy-light hover:underline">empleado</Link>.
+                </p>
+              )}
             </div>
           </div>
 

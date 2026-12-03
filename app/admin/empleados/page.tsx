@@ -12,6 +12,7 @@ export default async function EmpleadosPage() {
   const rawEmpleados = await prisma.empleado.findMany({
     include: {
       _count: { select: { viajes: true, documentos: true } },
+      vehiculo: { select: { id: true, patente: true } },
     },
     orderBy: { apellido: "asc" },
   });

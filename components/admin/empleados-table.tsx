@@ -32,6 +32,7 @@ type Empleado = {
   categoria: string | null;
   fechaIngreso: string | null;
   activo: boolean;
+  vehiculo: { id: string; patente: string } | null;
   _count: { viajes: number; documentos: number };
 };
 
@@ -50,6 +51,7 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
           <thead>
             <tr className={theadRowCls}>
               <th className={thCls}>Nombre</th>
+              <th className={`${thCls} hidden sm:table-cell`}>Vehículo</th>
               <th className={`${thCls} hidden sm:table-cell`}>Categoría</th>
               <th className={`${thCls} hidden md:table-cell`}>Ingreso</th>
               <th className={thCls}>Estado</th>
@@ -68,6 +70,15 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
                   </span>
                   {emp.cuit && (
                     <span className="block text-xs text-acero">CUIL {emp.cuit}</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 hidden sm:table-cell">
+                  {emp.vehiculo ? (
+                    <Link href={`/admin/vehiculos/${emp.vehiculo.id}/editar`} className="font-mono text-xs font-semibold text-navy hover:underline">
+                      {emp.vehiculo.patente}
+                    </Link>
+                  ) : (
+                    <span className="text-acero">—</span>
                   )}
                 </td>
                 <td className="px-4 py-3 hidden sm:table-cell text-acero">
@@ -93,7 +104,7 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
             ))}
             {empleados.length === 0 && (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <EmptyState compact icon={Users} title="No hay empleados registrados aún" description="Cargá el primero con “Nuevo empleado”." />
                 </td>
               </tr>

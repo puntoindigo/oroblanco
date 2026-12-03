@@ -62,6 +62,8 @@ model Empleado {
   categoria     String?
   activo        Boolean       @default(true)
   fechaIngreso  DateTime?
+  vehiculoId    String? // vehículo que maneja habitualmente
+  vehiculo      Vehiculo?     @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   viajes        Viaje[]
@@ -91,6 +93,7 @@ model Vehiculo {
   documentos     Documento[]
   eirs           EIR[]
   pesadas        TicketPesada[]
+  choferes       Empleado[]
 }
 
 model Viaje {

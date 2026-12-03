@@ -13,8 +13,12 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const body = await req.json();
-  const { nombre, apellido, legajo, cuit, cct, categoria, fechaIngreso } = body;
+  const { nombre, apellido, legajo, cuit, cct, categoria, fechaIngreso, vehiculoId } = body;
   if (!nombre) return NextResponse.json({ error: "Nombre requerido" }, { status: 400 });
+  if (vehiculoId != null && typeof vehiculoId !== "string") return NextResponse.json({ error: "Vehículo inválido" }, { status: 400 });
+  if (vehiculoId && !(await prisma.vehiculo.findUnique({ where: { id: vehiculoId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "El vehículo elegido no existe" }, { status: 400 });
+  }
   const emp = await prisma.empleado.create({
     data: {
       nombre,
@@ -24,6 +28,7 @@ export async function POST(req: NextRequest) {
       cct: cct || null,
       categoria: categoria || null,
       fechaIngreso: fechaIngreso ? new Date(fechaIngreso) : null,
+      vehiculoId: vehiculoId || null,
     },
   });
   return NextResponse.json(emp, { status: 201 });

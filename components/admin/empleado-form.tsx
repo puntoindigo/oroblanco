@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton } from "@/components/ui/action";
-import { CheckField, Field, FormActions, FormMessage, FormSection, Input } from "@/components/ui/form";
+import { CheckField, Field, FormActions, FormMessage, FormSection, Input, Select } from "@/components/ui/form";
 
 const CATEGORIAS = [
   "Conductor 1ra Categoría",
@@ -20,11 +20,15 @@ type EmpleadoValues = {
   categoria: string;
   fechaIngreso: string;
   activo: boolean;
+  vehiculoId: string;
 };
+
+export type VehiculoOpcion = { id: string; patente: string; marca: string; modelo: string; activo: boolean; choferes: string[] };
 
 type Props = {
   empleadoId?: string;
   initial?: Partial<EmpleadoValues>;
+  vehiculos?: VehiculoOpcion[];
 };
 
 const EMPTY: EmpleadoValues = {
@@ -34,9 +38,10 @@ const EMPTY: EmpleadoValues = {
   categoria: "",
   fechaIngreso: "",
   activo: true,
+  vehiculoId: "",
 };
 
-export default function EmpleadoForm({ empleadoId, initial }: Props) {
+export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Props) {
   const router = useRouter();
   const isEdit = !!empleadoId;
   const [v, setV] = useState<EmpleadoValues>({ ...EMPTY, ...initial });
@@ -59,6 +64,7 @@ export default function EmpleadoForm({ empleadoId, initial }: Props) {
       categoria: v.categoria.trim() || null,
       fechaIngreso: v.fechaIngreso || null,
       activo: v.activo,
+      vehiculoId: v.vehiculoId || null,
     };
 
     try {
@@ -112,6 +118,22 @@ export default function EmpleadoForm({ empleadoId, initial }: Props) {
             <datalist id="categorias-list">
               {CATEGORIAS.map((c) => <option key={c} value={c} />)}
             </datalist>
+          </Field>
+          <Field label="Vehículo asignado" span="full" hint="El camión que maneja habitualmente. Aparece en la ficha del vehículo.">
+            <Select value={v.vehiculoId} onChange={(e) => set("vehiculoId", e.target.value)}>
+              <option value="">Sin vehículo asignado</option>
+              {vehiculos
+                .filter((x) => x.activo || x.id === v.vehiculoId)
+                .map((x) => {
+                  const otros = x.choferes.filter(Boolean);
+                  return (
+                    <option key={x.id} value={x.id}>
+                      {x.patente} · {x.marca} {x.modelo}
+                      {otros.length ? ` (también: ${otros.join(", ")})` : ""}
+                    </option>
+                  );
+                })}
+            </Select>
           </Field>
           <CheckField
             id="activo"
