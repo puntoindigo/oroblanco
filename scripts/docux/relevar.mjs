@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { credencialDocux } from "./credencial.mjs";
+import { login } from "./login.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "/home/diego/projects/admin/node_modules/playwright");
@@ -31,10 +32,7 @@ page.on("response", async (r) => {
 });
 
 await page.goto("https://docs.tpr.com.ar/", { waitUntil: "networkidle" });
-await page.fill('input[type="text"]', usuario);
-await page.fill('input[type="password"]', clave);
-await Promise.all([page.waitForLoadState("networkidle"), page.click('input[type="submit"]')]);
-await page.waitForTimeout(3000);
+await login(page, usuario, clave);
 if (await page.$('input[type="password"]')) {
   await page.screenshot({ path: path.join(OUT, "login-fallido.png") });
   console.error("El login no pasó (¿usuario/contraseña?). Captura en", OUT);
@@ -52,7 +50,11 @@ const links = await page.$$eval("a[href]", (as) =>
   [...new Map(as.map((a) => [a.href, (a.innerText || a.title || "").trim().slice(0, 60)])).entries()]
 );
 fs.writeFileSync(path.join(OUT, "links.txt"), links.map(([h, t]) => `${t}\t${h}`).join("\n"));
-const propios = links.filter(([h]) => h.startsWith("https://docs.tpr.com.ar") && !/logout|salir|cerrar/i.test(h)).slice(0, 25);
+// Rutas del menú de DocUX (de CommonApi/Menu/menu); se pueden pasar otras por argumento.
+const RUTAS = process.argv.slice(2).length
+  ? process.argv.slice(2)
+  : ["/habilitaciones", "/estado-documentacion", "/entidades", "/documentaciones-por-entidades", "/gestion-documentacion"];
+const propios = RUTAS.map((r) => [`https://docs.tpr.com.ar${r}`, r.replace(/\W+/g, "_")]);
 let i = 0;
 for (const [href, txt] of propios) {
   if (/logout|salir|cerrar|eliminar|borrar|delete/i.test(txt)) continue;
