@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { dataEIRDesdeBody, esUrlBlob } from "@/lib/eir";
 import { marcarEirRecibido } from "@/lib/tracking";
+import { vincularEmpleado, vincularVehiculo } from "@/lib/vinculos";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -18,6 +19,10 @@ export async function POST(req: NextRequest) {
 
   // archivoUrl solo puede venir de nuestro Blob (lo devuelve /api/eir/ocr).
   const archivoUrl = esUrlBlob(body.archivoUrl) ? body.archivoUrl : null;
+
+  // Camión y chofer: los explícitos mandan; si no, se buscan por patente / nombre leídos.
+  if (!data.vehiculoId) data.vehiculoId = await vincularVehiculo(data.camionPatente as string | null);
+  if (!data.empleadoId) data.empleadoId = await vincularEmpleado(data.choferNombre as string | null);
 
   try {
     const eir = await prisma.eIR.create({
@@ -36,7 +41,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError) {
       if (e.code === "P2002") return NextResponse.json({ error: "Ya existe un EIR con ese número" }, { status: 409 });
-      if (e.code === "P2003") return NextResponse.json({ error: "El viaje no existe" }, { status: 400 });
+      if (e.code === "P2003") return NextResponse.json({ error: "El viaje, vehículo o chofer no existe" }, { status: 400 });
     }
     throw e;
   }

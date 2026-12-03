@@ -31,6 +31,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(body.notas !== undefined && { notas: body.notas || null }),
       ...(body.nroRemito !== undefined && { nroRemito: body.nroRemito || null }),
       ...(body.vehiculoId !== undefined && { vehiculoId: body.vehiculoId || null }),
+      ...(body.empleadoId !== undefined && { empleadoId: body.empleadoId || null }),
       ...(body.mensaje !== undefined && { mensaje: body.mensaje || null }),
       ...(body.clienteId !== undefined && { clienteId: body.clienteId || null }),
       ...(body.contenedorNum !== undefined && {

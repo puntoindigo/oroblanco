@@ -8,6 +8,8 @@ type Factura = {
   id: string; movimiento: string; tipo: string; puntoVenta: string; numero: string;
   fecha: string; cuit: string; razonSocial: string; montoNeto: number; iva: number; total: number;
   viajeId: string | null;
+  cae?: string | null;
+  arcaAmbiente?: string | null;
   viaje: { id: string; origen: string; destino: string; cliente: string } | null;
 };
 
@@ -234,6 +236,16 @@ export default function FacturasPage() {
                     <td className="px-4 py-3 text-xs font-semibold text-[#0F1A2E]">{f.tipo}</td>
                     <td className="px-4 py-3 text-xs font-mono text-[#4A5568]">
                       {f.puntoVenta}-{f.numero}
+                      {f.cae && (
+                        <div
+                          className={`mt-0.5 text-[10px] font-sans font-semibold ${
+                            f.arcaAmbiente === "homologacion" ? "text-amber-700" : "text-green-700"
+                          }`}
+                          title={`CAE ${f.cae}`}
+                        >
+                          {f.arcaAmbiente === "homologacion" ? "CAE de prueba" : "CAE ✓"}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="text-xs text-[#0F1A2E] font-medium">{f.razonSocial}</div>

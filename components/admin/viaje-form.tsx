@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ARMADORES, PROVINCIAS, TIPOS_CARGA, TIPOS_CONTENEDOR } from "@/lib/constants";
 import ClienteCombobox from "@/components/admin/cliente-combobox";
+import AsignacionViaje from "@/components/admin/asignacion-viaje";
 
 type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string };
 type FacturaItem = { id: string; tipo: string; puntoVenta: string; numero: string; total: number; viajeId: string | null };
@@ -26,6 +27,7 @@ type ViajeData = {
   nroRemito: string | null;
   estado: string;
   vehiculoId: string | null;
+  empleadoId?: string | null;
   contenedorNum?: string | null;
   tipoContenedor?: string | null;
   booking?: string | null;
@@ -244,23 +246,11 @@ export default function ViajeForm({
 
           <Field label="Nro. remito" name="nroRemito" placeholder="R-0001-00000123" defaultValue={viaje?.nroRemito ?? ""} />
 
-          {/* Vehículo */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Vehículo</label>
-            <select
-              name="vehiculoId"
-              defaultValue={viaje?.vehiculoId ?? ""}
-              className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E]"
-            >
-              <option value="">— Sin asignar —</option>
-              {vehiculos.map((v) => (
-                <option key={v.id} value={v.id}>{v.patente} · {v.marca} {v.modelo}</option>
-              ))}
-              {vehiculos.length === 0 && (
-                <option value="" disabled>No hay vehículos cargados</option>
-              )}
-            </select>
-          </div>
+          <AsignacionViaje
+            vehiculos={vehiculos}
+            vehiculoIdInicial={viaje?.vehiculoId ?? null}
+            empleadoIdInicial={viaje?.empleadoId ?? null}
+          />
 
           {/* Contenedor / puerto */}
           <div className="sm:col-span-2 pt-2 border-t border-gray-50">

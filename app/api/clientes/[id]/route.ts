@@ -43,6 +43,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       email: body.email || null,
       tel: body.tel || null,
       cuit: body.cuit || null,
+      condicionIva: ["RI", "MONOTRIBUTO", "EXENTO", "CONSUMIDOR_FINAL"].includes(body.condicionIva) ? body.condicionIva : null,
       notas: body.notas || null,
     },
   });

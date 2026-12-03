@@ -10,7 +10,10 @@ const SHORTCUTS = [
     { keys: ["P"], label: "Pagos / Cheques" },
     { keys: ["U"], label: "Usuarios" },
     { keys: ["D"], label: "Documentos" },
+    { keys: ["O"], label: "Operaciones" },
     { keys: ["I"], label: "EIRs" },
+    { keys: ["W"], label: "Pesadas" },
+    { keys: ["A"], label: "Vencimientos" },
     { keys: ["H"], label: "Panel de control" },
   ]},
   { group: "Listas", items: [

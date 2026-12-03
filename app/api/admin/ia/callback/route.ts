@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { appBaseUrl, hostDe } from "@/lib/app-url";
 import { verificarEstado } from "@/lib/estado-firmado";
 import { guardarSecreto } from "@/lib/config-secreto";
 import { IA_SECRETO_DB, IA_SITE_ID, iaWhoami } from "@/lib/ia";
@@ -10,7 +11,7 @@ import { IA_SECRETO_DB, IA_SITE_ID, iaWhoami } from "@/lib/ia";
  * válida para el sitio "oroblanco" según el propio gateway.
  */
 export async function POST(req: NextRequest) {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? req.nextUrl.origin;
+  const base = appBaseUrl(hostDe(req.headers.get("host")), req.nextUrl.origin);
   const volver = (q: string) => NextResponse.redirect(`${base}/admin/integraciones?${q}`, 303);
 
   const form = await req.formData().catch(() => null);

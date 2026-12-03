@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { dataEIRDesdeBody } from "@/lib/eir";
 import { marcarEirRecibido } from "@/lib/tracking";
+import { vincularEmpleado, vincularVehiculo } from "@/lib/vinculos";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -30,6 +31,10 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
   // Por defecto, editar desde el admin cuenta como revisión.
   const data = dataEIRDesdeBody({ revisado: true, ...body });
+  // Si cambió la patente o el chofer y no se eligió vehículo/empleado a mano, re-vincular.
+  // Selector vacío o ausente = automático.
+  if ("camionPatente" in body && !data.vehiculoId) data.vehiculoId = await vincularVehiculo(data.camionPatente as string | null);
+  if ("choferNombre" in body && !data.empleadoId) data.empleadoId = await vincularEmpleado(data.choferNombre as string | null);
   try {
     const eir = await prisma.eIR.update({ where: { id }, data });
     if (eir.viajeId && "viajeId" in body) await marcarEirRecibido(eir.viajeId);
@@ -38,7 +43,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (e instanceof Prisma.PrismaClientKnownRequestError) {
       if (e.code === "P2025") return NextResponse.json({ error: "No encontrado" }, { status: 404 });
       if (e.code === "P2002") return NextResponse.json({ error: "Ya existe un EIR con ese número" }, { status: 409 });
-      if (e.code === "P2003") return NextResponse.json({ error: "El viaje no existe" }, { status: 400 });
+      if (e.code === "P2003") return NextResponse.json({ error: "El viaje, vehículo o chofer no existe" }, { status: 400 });
     }
     throw e;
   }

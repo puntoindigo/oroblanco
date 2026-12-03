@@ -3,8 +3,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 // "state" firmado para flujos de ida y vuelta (OAuth-like) sin guardar nada en la DB.
 
 function firma(payload: string): string {
-  const s = process.env.PI_SESSION_SECRET;
-  if (!s) throw new Error("PI_SESSION_SECRET no configurada");
+  const s = process.env.CONFIG_ENCRYPTION_KEY;
+  if (!s || s.length < 32) throw new Error("CONFIG_ENCRYPTION_KEY no configurada");
   return createHmac("sha256", s).update(`estado-v1:${payload}`).digest("base64url");
 }
 

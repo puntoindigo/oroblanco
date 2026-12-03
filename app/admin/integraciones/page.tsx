@@ -2,6 +2,8 @@ import { iaCredenciales, iaWhoami, IA_SECRETO_DB } from "@/lib/ia";
 import { metaSecreto } from "@/lib/config-secreto";
 import { blobConfigurado } from "@/lib/eir";
 import { fechaAR } from "@/lib/imagen-cliente";
+import { estadoArca } from "@/lib/arca/servicio";
+import ArcaAsistente from "@/components/admin/arca-asistente";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,15 @@ export default async function IntegracionesPage({ searchParams }: { searchParams
   const activa = pruebas.find((p) => p.ok);
   const meta = await metaSecreto(IA_SECRETO_DB);
   const conectadoPor = (meta?.meta as { conectadoPor?: string } | null)?.conectadoPor;
+
+  const arca = await estadoArca();
+  const arcaDetalle = arca.listo
+    ? `Lista en ${arca.config.ambiente === "produccion" ? "PRODUCCIÓN" : "homologación (pruebas)"} · PV ${arca.config.puntoVenta} · certificado hasta ${fechaAR(arca.certificado?.hasta, false)}`
+    : !arca.tieneClave
+      ? "Sin configurar: generá la clave y el CSR para pedir el certificado a ARCA."
+      : arca.certificado?.ok && arca.certificado.vencido
+        ? "El certificado venció: pedí uno nuevo en ARCA con el mismo CSR o regenerá la clave."
+        : "Falta el certificado de ARCA.";
 
   const filas = [
     {
@@ -79,6 +90,15 @@ export default async function IntegracionesPage({ searchParams }: { searchParams
             {f.accion}
           </div>
         ))}
+      </div>
+
+      <div className="mt-6 bg-white rounded-xl border border-gray-100 p-5">
+        <div className="flex items-center gap-2">
+          <p className="font-semibold text-sm text-[#0F1A2E]">Facturación electrónica ARCA</p>
+          <Estado ok={arca.listo} texto={arca.listo ? (arca.config.ambiente === "produccion" ? "Producción" : "Homologación") : "Falta"} />
+        </div>
+        <p className="text-xs text-[#4A5568] mt-1">{arcaDetalle}</p>
+        <ArcaAsistente estado={arca} />
       </div>
     </div>
   );

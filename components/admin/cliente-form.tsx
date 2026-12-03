@@ -10,6 +10,7 @@ type ClienteData = {
   email: string | null;
   tel: string | null;
   cuit: string | null;
+  condicionIva?: string | null;
   notas: string | null;
 };
 
@@ -110,6 +111,21 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteData }) {
             placeholder="20-12345678-9"
             className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C]"
           />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[#4A5568] text-xs font-medium uppercase tracking-wider">Condición IVA</label>
+          <select
+            name="condicionIva"
+            defaultValue={cliente?.condicionIva ?? ""}
+            className="border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] bg-white"
+          >
+            <option value="">— Sin definir (Factura B) —</option>
+            <option value="RI">Responsable Inscripto (Factura A)</option>
+            <option value="MONOTRIBUTO">Monotributo (Factura B)</option>
+            <option value="EXENTO">Exento (Factura B)</option>
+            <option value="CONSUMIDOR_FINAL">Consumidor final (Factura B)</option>
+          </select>
         </div>
 
         <div className="sm:col-span-2 flex flex-col gap-1.5">

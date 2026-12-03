@@ -3,7 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { leerFoto, ocrEIR, subirFotoEIR, type CamposEIR, type ResultadoOCR } from "@/lib/eir";
-import { ESTADOS_TRACKING_CERRADO, marcarEirRecibido, tokenDeHeader, viajePorToken } from "@/lib/tracking";
+import { marcarEirRecibido, tokenDeHeader, viajePorToken, choferExcedioSubidas } from "@/lib/tracking";
+import { vincularEmpleado, vincularVehiculo, vincularViaje } from "@/lib/vinculos";
 
 export const maxDuration = 120;
 
@@ -20,6 +21,9 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   const viajeChofer = session ? null : await viajePorToken(tokenDeHeader(req));
   if (!session && !viajeChofer) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  if (viajeChofer && (await choferExcedioSubidas(viajeChofer.id))) {
+    return NextResponse.json({ error: "Demasiadas fotos en la última hora. Probá más tarde." }, { status: 429 });
+  }
 
   let form: FormData;
   try {
@@ -54,15 +58,16 @@ export async function POST(req: NextRequest) {
 
   const c = ocr?.campos ?? null;
   let viajeId: string | null = viajeChofer?.id ?? null;
-  let vinculo: "chofer" | "elegido" | "contenedor" | null = viajeChofer ? "chofer" : null;
+  let vinculo: "chofer" | "elegido" | "contenedor" | "patente" | null = viajeChofer ? "chofer" : null;
   if (!viajeId) {
     const elegido = String(form.get("viajeId") ?? "").trim();
     if (elegido && (await prisma.viaje.findUnique({ where: { id: elegido }, select: { id: true } }))) {
       viajeId = elegido;
       vinculo = "elegido";
-    } else if (c?.contenedorNum) {
-      viajeId = await viajeActivoPorContenedor(c.contenedorNum);
-      if (viajeId) vinculo = "contenedor";
+    } else if (c) {
+      const v = await vincularViaje(c.contenedorNum, c.camionPatente, c.fecha ? new Date(c.fecha) : new Date());
+      viajeId = v.viajeId;
+      vinculo = v.via;
     }
   }
 
@@ -76,16 +81,6 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, eir, ocrOk: !!c, vinculo, duplicado: eir.numeroDuplicado });
 }
 
-/** Viaje no cerrado con ese contenedor; solo si hay exactamente uno (si hay varios, no adivina). */
-async function viajeActivoPorContenedor(contenedorNum: string): Promise<string | null> {
-  const viajes = await prisma.viaje.findMany({
-    where: { contenedorNum, estado: { notIn: [...ESTADOS_TRACKING_CERRADO] } },
-    select: { id: true },
-    take: 2,
-  });
-  return viajes.length === 1 ? viajes[0].id : null;
-}
-
 async function crearEir(
   c: CamposEIR | null,
   ocr: ResultadoOCR | null,
@@ -97,8 +92,14 @@ async function crearEir(
   const numeroDuplicado = c?.numeroEIR
     ? !!(await prisma.eIR.findUnique({ where: { numeroEIR: c.numeroEIR }, select: { id: true } }))
     : false;
+  const [vehiculoId, empleadoId] = await Promise.all([
+    vincularVehiculo(c?.camionPatente),
+    vincularEmpleado(c?.choferNombre),
+  ]);
   const eir = await prisma.eIR.create({
     data: {
+      vehiculoId,
+      empleadoId,
       numeroEIR: c?.numeroEIR && !numeroDuplicado ? c.numeroEIR : null,
       fecha: c?.fecha ? new Date(c.fecha) : new Date(),
       movimiento: c?.movimiento ?? "OTRO",
@@ -122,7 +123,7 @@ async function crearEir(
       revisado: false,
       viajeId: opts.viajeId,
     },
-    select: { id: true, numeroEIR: true, contenedorNum: true, movimiento: true, viajeId: true },
+    select: { id: true, numeroEIR: true, contenedorNum: true, movimiento: true, viajeId: true, vehiculoId: true, empleadoId: true },
   });
   return { ...eir, numeroDuplicado };
 }

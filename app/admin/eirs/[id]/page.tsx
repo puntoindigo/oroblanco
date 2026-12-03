@@ -3,15 +3,24 @@ import { prisma } from "@/lib/prisma";
 import { EirForm } from "@/components/admin/eir-upload";
 import { MOVIMIENTO_EIR_LABELS } from "@/lib/constants";
 import { fechaAR } from "@/lib/imagen-cliente";
-import { viajesParaEir } from "../viajes-opts";
+import { flotaYPersonal, viajesParaEir } from "../viajes-opts";
 
 export const dynamic = "force-dynamic";
 
 export default async function EirDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const eir = await prisma.eIR.findUnique({ where: { id } });
+  const eir = await prisma.eIR.findUnique({
+    where: { id },
+    include: {
+      vehiculo: { select: { patente: true } },
+      empleado: { select: { nombre: true, apellido: true } },
+    },
+  });
   if (!eir) notFound();
-  const viajes = await viajesParaEir(eir.viajeId);
+  const [viajes, { vehiculos, empleados }] = await Promise.all([
+    viajesParaEir(eir.viajeId),
+    flotaYPersonal(eir.vehiculoId, eir.empleadoId),
+  ]);
 
   const fotoUrl = `/api/eir/${eir.id}/foto`;
 
@@ -25,6 +34,16 @@ export default async function EirDetallePage({ params }: { params: Promise<{ id:
           {fechaAR(eir.fecha)} · {MOVIMIENTO_EIR_LABELS[eir.movimiento] ?? eir.movimiento}
           {eir.contenedorNum && <> · <span className="font-mono">{eir.contenedorNum}</span></>}
           {" · "}cargado por {eir.origen === "chofer" ? "el chofer" : "admin"}
+        </p>
+        <p className="text-[#4A5568] text-xs mt-1">
+          Camión:{" "}
+          {eir.vehiculo ? <span className="font-mono text-[#0F1A2E]">{eir.vehiculo.patente}</span> : <span className="text-amber-700">sin vincular</span>}
+          {" · "}Chofer:{" "}
+          {eir.empleado ? (
+            <span className="text-[#0F1A2E]">{[eir.empleado.apellido, eir.empleado.nombre].filter(Boolean).join(", ")}</span>
+          ) : (
+            <span className="text-amber-700">sin vincular</span>
+          )}
         </p>
       </div>
 
@@ -54,6 +73,8 @@ export default async function EirDetallePage({ params }: { params: Promise<{ id:
 
         <EirForm
           viajes={viajes}
+          vehiculos={vehiculos}
+          empleados={empleados}
           valores={{
             id: eir.id,
             numeroEIR: eir.numeroEIR,
@@ -74,6 +95,8 @@ export default async function EirDetallePage({ params }: { params: Promise<{ id:
             camionPatente: eir.camionPatente,
             choferNombre: eir.choferNombre,
             viajeId: eir.viajeId,
+            vehiculoId: eir.vehiculoId,
+            empleadoId: eir.empleadoId,
           }}
         />
       </div>

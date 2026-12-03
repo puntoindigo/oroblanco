@@ -30,7 +30,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   });
 
   const token = await asegurarTrackingToken(viajeId);
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? new URL(req.url).origin;
+  // El link del chofer no necesita login: va siempre por el dominio propio de la empresa.
+  const base = "https://www.transporteoroblanco.com";
 
   return NextResponse.json({
     actual: viaje.ubicacionLat != null && viaje.ubicacionLng != null

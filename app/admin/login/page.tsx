@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { getRawSession } from "@/lib/session";
+import { appBaseUrl, hostDe } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +16,9 @@ export default async function LoginPage({
 
   const { error } = await searchParams;
   const isUnauthorized = error === "unauthorized";
+  const isSsoError = error === "sso";
 
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL ?? "https://transporteoroblanco.com";
+  const appUrl = appBaseUrl(hostDe((await headers()).get("host")));
   const accountsUrl =
     process.env.ACCOUNTS_URL ?? "https://accounts.puntoindigo.com";
   const loginUrl = `${accountsUrl}/login?redirect=${encodeURIComponent(appUrl + "/admin")}`;
@@ -44,6 +46,12 @@ export default async function LoginPage({
         {isUnauthorized && (
           <div className="mb-4 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-red-400 text-sm text-center">
             Tu cuenta no está autorizada para este panel. Pedile acceso al administrador.
+          </div>
+        )}
+
+        {isSsoError && (
+          <div className="mb-4 bg-amber-500/10 border border-amber-500/30 rounded-lg px-4 py-3 text-amber-300 text-sm text-center">
+            No se pudo completar el inicio de sesión (el enlace venció o ya se usó). Probá de nuevo.
           </div>
         )}
 

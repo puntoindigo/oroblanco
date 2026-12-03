@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import FacturacionChart from "@/components/admin/facturacion-chart";
+import { resumenVencimientos } from "@/lib/vencimientos-server";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ async function getStats() {
 }
 
 export default async function PanelControl() {
-  const stats = await getStats();
+  const [stats, vtos] = await Promise.all([getStats(), resumenVencimientos().catch(() => null)]);
 
   const cards = [
     {
@@ -78,6 +79,23 @@ export default async function PanelControl() {
         <h1 className="text-2xl font-bold text-[#0F1A2E]">Panel de control</h1>
         <p className="text-[#4A5568] text-sm mt-1">Resumen operativo</p>
       </div>
+
+      {/* Alerta vencimientos de documentación — solo si hay */}
+      {vtos && (vtos.vencidos > 0 || vtos.porVencer > 0) && (
+        <Link
+          href="/admin/vencimientos"
+          className={`flex items-center justify-between gap-3 mb-4 rounded-xl px-5 py-4 border transition-colors ${
+            vtos.vencidos > 0 ? "bg-red-50 border-red-200 hover:bg-red-100" : "bg-yellow-50 border-yellow-200 hover:bg-yellow-100"
+          }`}
+        >
+          <span className="text-sm font-semibold text-[#0F1A2E]">
+            📋 {vtos.vencidos > 0 && <span className="text-red-700">{vtos.vencidos} documento(s) vencido(s)</span>}
+            {vtos.vencidos > 0 && vtos.porVencer > 0 && " · "}
+            {vtos.porVencer > 0 && <span className="text-yellow-800">{vtos.porVencer} por vencer</span>}
+          </span>
+          <span className="text-xs text-[#1E3A5F] font-semibold">Ver vencimientos →</span>
+        </Link>
+      )}
 
       {/* Alerta presupuestos — solo si hay pendientes */}
       {stats.presupuestos > 0 && (

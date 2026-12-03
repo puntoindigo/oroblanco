@@ -68,13 +68,13 @@ const CLAVES_TEXTO = [
   "mercaderia", "precintos", "observaciones", "choferNombre",
 ] as const;
 
-function str(v: unknown, max = 200): string | null {
+export function str(v: unknown, max = 200): string | null {
   if (typeof v !== "string" && typeof v !== "number") return null;
   const s = String(v).trim();
   return s ? s.slice(0, max) : null;
 }
 
-function num(v: unknown): number | null {
+export function num(v: unknown): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string") {
     // "3.750,5" | "3750.5" | "3,750 kg"
@@ -88,6 +88,36 @@ function num(v: unknown): number | null {
     return Number.isFinite(n) ? n : null;
   }
   return null;
+}
+
+export function normalizarPatente(v: unknown): string | null {
+  return str(v)?.toUpperCase().replace(/[^A-Z0-9]/g, "") || null;
+}
+
+/** Extrae el primer objeto JSON de la respuesta del modelo (tolera ```json y texto alrededor). */
+export function extraerJSON(raw: string): Record<string, unknown> | null {
+  const limpio = raw.replace(/```(?:json)?\s*/g, "").replace(/\s*```\s*$/g, "").trim();
+  const ini = limpio.indexOf("{");
+  const fin = limpio.lastIndexOf("}");
+  if (ini === -1 || fin <= ini) return null;
+  try {
+    const j = JSON.parse(limpio.slice(ini, fin + 1));
+    return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Llama al gateway de visión con un prompt y devuelve el texto crudo. */
+export async function visionIA(imagen: Buffer, mediaType: string, prompt: string, siteId: string) {
+  const res = await iaFetch(
+    "/api/v1/vision",
+    { imageBase64: imagen.toString("base64"), mediaType, prompt, maxTokens: 2048, site_id: siteId },
+    90_000
+  );
+  const data = (await res.json().catch(() => ({}))) as { text?: string; provider?: string; model?: string; error?: string };
+  if (!res.ok) throw new Error(`Gateway IA ${res.status}: ${data.error ?? "error"}`);
+  return { raw: data.text ?? "", proveedor: data.provider, modelo: data.model };
 }
 
 export function normalizarContenedor(v: unknown): string | null {
@@ -117,21 +147,13 @@ export function fechaArgentina(v: unknown): Date | null {
 }
 
 export function parsearRespuestaOCR(raw: string): CamposEIR | null {
-  const limpio = raw.replace(/```(?:json)?\s*/g, "").replace(/\s*```\s*$/g, "").trim();
-  const ini = limpio.indexOf("{");
-  const fin = limpio.lastIndexOf("}");
-  if (ini === -1 || fin <= ini) return null;
-  let j: Record<string, unknown>;
-  try {
-    j = JSON.parse(limpio.slice(ini, fin + 1));
-  } catch {
-    return null;
-  }
+  const j = extraerJSON(raw);
+  if (!j) return null;
   const out = {} as CamposEIR;
   for (const k of CLAVES_TEXTO) out[k] = str(j[k], k === "observaciones" || k === "mercaderia" ? 1000 : 200);
   out.armador = out.armador?.toUpperCase() ?? null;
   out.contenedorNum = normalizarContenedor(j.contenedorNum);
-  out.camionPatente = str(j.camionPatente)?.toUpperCase().replace(/[^A-Z0-9]/g, "") || null;
+  out.camionPatente = normalizarPatente(j.camionPatente);
   out.tara = num(j.tara);
   out.mgw = num(j.mgw);
   const mov = str(j.movimiento)?.toUpperCase();
@@ -144,15 +166,8 @@ export function parsearRespuestaOCR(raw: string): CamposEIR | null {
 export type ResultadoOCR = { campos: CamposEIR | null; raw: string; proveedor?: string; modelo?: string };
 
 export async function ocrEIR(imagen: Buffer, mediaType: string): Promise<ResultadoOCR> {
-  const res = await iaFetch(
-    "/api/v1/vision",
-    { imageBase64: imagen.toString("base64"), mediaType, prompt: PROMPT, maxTokens: 2048, site_id: SITE_ID },
-    90_000
-  );
-  const data = (await res.json().catch(() => ({}))) as { text?: string; provider?: string; model?: string; error?: string };
-  if (!res.ok) throw new Error(`Gateway IA ${res.status}: ${data.error ?? "error"}`);
-  const raw = data.text ?? "";
-  return { campos: parsearRespuestaOCR(raw), raw, proveedor: data.provider, modelo: data.model };
+  const r = await visionIA(imagen, mediaType, PROMPT, SITE_ID);
+  return { campos: parsearRespuestaOCR(r.raw), ...r };
 }
 
 export function blobConfigurado(): boolean {
@@ -164,10 +179,14 @@ export function blobConfigurado(): boolean {
  * Devuelve la URL del blob (no es pública: se sirve por /api/eir/[id]/foto con auth).
  * Devuelve null si Blob no está configurado (el OCR sigue igual).
  */
-export async function subirFotoEIR(imagen: Buffer, mediaType: string): Promise<string | null> {
+export async function subirFotoEIR(
+  imagen: Buffer,
+  mediaType: string,
+  carpeta: "eirs" | "pesadas" = "eirs"
+): Promise<string | null> {
   if (!blobConfigurado()) return null;
   const ext = mediaType === "image/png" ? "png" : mediaType === "image/webp" ? "webp" : "jpg";
-  const blob = await put(`eirs/eir-${Date.now()}.${ext}`, imagen, {
+  const blob = await put(`${carpeta}/${carpeta.slice(0, -1)}-${Date.now()}.${ext}`, imagen, {
     access: "private",
     contentType: mediaType,
     addRandomSuffix: true,
@@ -176,8 +195,17 @@ export async function subirFotoEIR(imagen: Buffer, mediaType: string): Promise<s
 }
 
 /** true si la URL apunta a un blob de Vercel (para aceptar archivoUrl desde el cliente). */
-export function esUrlBlob(u: unknown): u is string {
-  return typeof u === "string" && /^https:\/\/[a-z0-9-]+\.(?:private|public)\.blob\.vercel-storage\.com\/eirs\//.test(u);
+/** Subdominio del Blob store propio (BLOB_STORE_ID "store_XXXX" → "xxxx"); sin él, cualquiera. */
+function hostStore(): string {
+  const id = process.env.BLOB_STORE_ID?.trim().replace(/^store_/i, "").toLowerCase();
+  return id && /^[a-z0-9]+$/.test(id) ? id : "[a-z0-9-]+";
+}
+
+export function esUrlBlob(u: unknown, carpeta: "eirs" | "pesadas" = "eirs"): u is string {
+  return (
+    typeof u === "string" &&
+    new RegExp(`^https://${hostStore()}\\.(?:private|public)\\.blob\\.vercel-storage\\.com/${carpeta}/`).test(u)
+  );
 }
 
 export async function leerFotoEIR(url: string) {
@@ -204,7 +232,7 @@ export function dataEIRDesdeBody(body: Record<string, unknown>): Prisma.EIRUnche
   }
   if ("armador" in body) data.armador = str(body.armador)?.toUpperCase() ?? null;
   if ("contenedorNum" in body) data.contenedorNum = normalizarContenedor(body.contenedorNum);
-  if ("camionPatente" in body) data.camionPatente = str(body.camionPatente)?.toUpperCase().replace(/[^A-Z0-9]/g, "") || null;
+  if ("camionPatente" in body) data.camionPatente = normalizarPatente(body.camionPatente);
   if ("tara" in body) data.tara = num(body.tara);
   if ("mgw" in body) data.mgw = num(body.mgw);
   if ("movimiento" in body) {
@@ -216,6 +244,8 @@ export function dataEIRDesdeBody(body: Record<string, unknown>): Prisma.EIRUnche
     if (f) data.fecha = f;
   }
   if ("viajeId" in body) data.viajeId = str(body.viajeId, 40);
+  if ("vehiculoId" in body) data.vehiculoId = str(body.vehiculoId, 40);
+  if ("empleadoId" in body) data.empleadoId = str(body.empleadoId, 40);
   if ("revisado" in body) data.revisado = body.revisado === true || body.revisado === "true";
   return data;
 }

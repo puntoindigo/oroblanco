@@ -29,7 +29,11 @@ export default async function EirsPage({
   const [eirs, sinRevisar] = await Promise.all([
     prisma.eIR.findMany({
       where,
-      include: { viaje: { select: { id: true, origen: true, destino: true } } },
+      include: {
+        viaje: { select: { id: true, origen: true, destino: true } },
+        vehiculo: { select: { id: true, patente: true } },
+        empleado: { select: { id: true, nombre: true, apellido: true } },
+      },
       orderBy: { fecha: "desc" },
       take: 500,
     }),
@@ -102,6 +106,7 @@ export default async function EirsPage({
                 <th className="px-4 py-3">Movimiento</th>
                 <th className="px-4 py-3">Contenedor</th>
                 <th className="px-4 py-3">Armador / Buque</th>
+                <th className="px-4 py-3">Camión / Chofer</th>
                 <th className="px-4 py-3">Viaje</th>
                 <th className="px-4 py-3">Origen</th>
               </tr>
@@ -122,6 +127,19 @@ export default async function EirsPage({
                   </td>
                   <td className="px-4 py-3 text-[#4A5568]">
                     {[e.armador, e.buque].filter(Boolean).join(" · ") || "—"}
+                  </td>
+                  <td className="px-4 py-3 text-xs whitespace-nowrap">
+                    {e.vehiculo ? (
+                      <span className="font-mono text-[#0F1A2E]">{e.vehiculo.patente}</span>
+                    ) : (
+                      <span className="text-gray-400 font-mono">{e.camionPatente ?? "—"}</span>
+                    )}
+                    <br />
+                    {e.empleado ? (
+                      <span className="text-[#0F1A2E]">{[e.empleado.apellido, e.empleado.nombre].filter(Boolean).join(", ")}</span>
+                    ) : (
+                      <span className="text-gray-400">{e.choferNombre ?? "—"}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {e.viaje ? (

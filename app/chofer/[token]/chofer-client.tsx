@@ -163,6 +163,40 @@ export default function ChoferClient({
     }
   }
 
+  // ── Ticket de pesada ──
+  const [subiendoPesada, setSubiendoPesada] = useState(false);
+  const [resultadoPesada, setResultadoPesada] = useState("");
+  const [errorPesada, setErrorPesada] = useState("");
+
+  async function subirPesada(file: File | undefined) {
+    if (!file) return;
+    setSubiendoPesada(true);
+    setResultadoPesada("");
+    setErrorPesada("");
+    try {
+      const fd = new FormData();
+      fd.append("foto", await achicarFoto(file), "pesada.jpg");
+      const res = await fetch("/api/pesadas/ocr", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "No se pudo subir la foto");
+      const p = data.pesada as { pesoBruto?: number | null; pesoNeto?: number | null } | undefined;
+      const peso = p?.pesoNeto ?? p?.pesoBruto;
+      setResultadoPesada(
+        data.ocrOk && peso != null
+          ? `Recibido ✓ ${peso.toLocaleString("es-AR")} kg ${p?.pesoNeto != null ? "neto" : "bruto"}`
+          : "Recibido ✓ Lo revisa la oficina."
+      );
+    } catch (e) {
+      setErrorPesada(e instanceof Error ? e.message : "No se pudo subir la foto");
+    } finally {
+      setSubiendoPesada(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="bg-white/5 border border-white/10 rounded-xl p-4">
@@ -229,6 +263,32 @@ export default function ChoferClient({
         </label>
         {resultadoEir && <p className="mt-3 text-sm text-green-300">{resultadoEir}</p>}
         {errorEir && <p className="mt-3 text-sm text-red-300">{errorEir}</p>}
+      </section>
+
+      {/* Ticket de pesada */}
+      <section className="bg-white/5 border border-white/10 rounded-xl p-4">
+        <h2 className="font-bold mb-1">⚖️ Ticket de pesada</h2>
+        <p className="text-white/60 text-sm mb-4">Foto del ticket de la balanza, con los pesos bien legibles.</p>
+        <label
+          className={`block w-full text-center font-bold text-lg py-4 rounded-xl cursor-pointer ${
+            subiendoPesada ? "bg-white/20 text-white/60" : "bg-white text-[#0F1A2E]"
+          }`}
+        >
+          {subiendoPesada ? "Subiendo y leyendo…" : "📷 Subir ticket de pesada"}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            disabled={subiendoPesada}
+            onChange={(e) => {
+              void subirPesada(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {resultadoPesada && <p className="mt-3 text-sm text-green-300">{resultadoPesada}</p>}
+        {errorPesada && <p className="mt-3 text-sm text-red-300">{errorPesada}</p>}
       </section>
     </div>
   );

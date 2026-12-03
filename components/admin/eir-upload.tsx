@@ -28,7 +28,11 @@ export type EirValores = {
   camionPatente?: string | null;
   choferNombre?: string | null;
   viajeId?: string | null;
+  vehiculoId?: string | null;
+  empleadoId?: string | null;
 };
+
+export type Opcion = { id: string; label: string };
 
 const input =
   "border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors text-[#0F1A2E] placeholder:text-gray-400 w-full";
@@ -140,11 +144,16 @@ export function EirForm({
   viajes,
   archivoUrl,
   ocrRaw,
+  vehiculos,
+  empleados,
 }: {
   valores: EirValores;
   viajes: ViajeOpt[];
   archivoUrl?: string | null;
   ocrRaw?: unknown;
+  /** Si se pasan, se muestran selectores para corregir el vínculo (vacío = automático por patente/nombre). */
+  vehiculos?: Opcion[];
+  empleados?: Opcion[];
 }) {
   const router = useRouter();
   const [guardando, setGuardando] = useState(false);
@@ -157,6 +166,8 @@ export function EirForm({
     setError("");
     const body: Record<string, unknown> = Object.fromEntries(new FormData(e.currentTarget).entries());
     if (!body.viajeId) body.viajeId = null;
+    if ("vehiculoId" in body && !body.vehiculoId) body.vehiculoId = null;
+    if ("empleadoId" in body && !body.empleadoId) body.empleadoId = null;
     if (!esEdicion) {
       body.archivoUrl = archivoUrl ?? null;
       body.ocrRaw = ocrRaw ?? null;
@@ -228,6 +239,28 @@ export function EirForm({
           <label className={labelCls}>Observaciones / daños</label>
           <textarea name="observaciones" rows={2} defaultValue={v.observaciones ?? ""} className={`${input} resize-none`} />
         </div>
+        {vehiculos && (
+          <div className="flex flex-col gap-1.5">
+            <label className={labelCls}>Camión vinculado</label>
+            <select name="vehiculoId" defaultValue={v.vehiculoId ?? ""} className={input}>
+              <option value="">— Automático por patente —</option>
+              {vehiculos.map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {empleados && (
+          <div className="flex flex-col gap-1.5">
+            <label className={labelCls}>Chofer vinculado</label>
+            <select name="empleadoId" defaultValue={v.empleadoId ?? ""} className={input}>
+              <option value="">— Automático por nombre —</option>
+              {empleados.map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="sm:col-span-3 flex flex-col gap-1.5">
           <label className={labelCls}>Viaje asociado</label>
           <select name="viajeId" defaultValue={v.viajeId ?? ""} className={input}>

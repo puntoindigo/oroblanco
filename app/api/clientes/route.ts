@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
       email: body.email || null,
       tel: body.tel || null,
       cuit: body.cuit || null,
+      condicionIva: ["RI", "MONOTRIBUTO", "EXENTO", "CONSUMIDOR_FINAL"].includes(body.condicionIva) ? body.condicionIva : null,
       notas: body.notas || null,
     },
   });

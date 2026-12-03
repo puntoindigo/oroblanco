@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import type { CircleMarker, LayerGroup, Map as LeafletMap } from "leaflet";
 import { fechaAR } from "@/lib/imagen-cliente";
+import { TPR } from "@/lib/geocercas";
 
 type Punto = { lat: number; lng: number; precision: number | null; timestamp: string };
 type GpsData = {
@@ -76,6 +77,13 @@ export default function GpsMap({ viajeId }: { viajeId: string }) {
       const map = mapRef.current;
       const capa = capaRef.current!;
       capa.clearLayers();
+      // Geocerca de TPR (referencia: al entrar, el viaje pasa solo a "En TPR").
+      L.polygon(
+        TPR.poligono.map((p) => [p.lat, p.lng] as [number, number]),
+        { color: "#C9A84C", weight: 1, opacity: 0.6, fillOpacity: 0.08, dashArray: "4 4" }
+      )
+        .bindTooltip(TPR.nombre, { sticky: true })
+        .addTo(capa);
       const linea = data.recorrido.map((p) => [p.lat, p.lng] as [number, number]);
       if (linea.length > 1) L.polyline(linea, { color: "#1E3A5F", weight: 4, opacity: 0.8 }).addTo(capa);
       const actual = data.actual ?? data.recorrido.at(-1) ?? null;

@@ -3,11 +3,12 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
 // Secretos guardados en la DB (provisionados con un botón desde /admin/integraciones).
-// Cifrado AES-256-GCM con clave derivada de PI_SESSION_SECRET: un dump de la DB solo no alcanza.
+// Cifrado AES-256-GCM con CONFIG_ENCRYPTION_KEY, propia de oroblanco (no el PI_SESSION_SECRET que
+// comparte todo el ecosistema): un dump de la DB o el secreto de otro proyecto no alcanzan.
 
 function clave(): Buffer {
-  const base = process.env.PI_SESSION_SECRET;
-  if (!base) throw new Error("PI_SESSION_SECRET no configurada");
+  const base = process.env.CONFIG_ENCRYPTION_KEY;
+  if (!base || base.length < 32) throw new Error("CONFIG_ENCRYPTION_KEY no configurada");
   return createHash("sha256").update(`oroblanco-config-secreto-v1:${base}`).digest();
 }
 

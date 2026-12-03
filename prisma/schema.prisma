@@ -31,17 +31,18 @@ enum TipoGasto {
 }
 
 model Cliente {
-  id        String   @id @default(cuid())
-  nombre    String
-  empresa   String?
-  email     String?
-  tel       String?
-  cuit      String?
-  notas     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  viajes    Viaje[]
-  pagos     Pago[]
+  id           String   @id @default(cuid())
+  nombre       String
+  empresa      String?
+  email        String?
+  tel          String?
+  cuit         String?
+  condicionIva String? // RI | MONOTRIBUTO | EXENTO | CONSUMIDOR_FINAL (para elegir Factura A/B)
+  notas        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  viajes       Viaje[]
+  pagos        Pago[]
 }
 
 model AdminUser {
@@ -65,23 +66,26 @@ model Empleado {
   updatedAt    DateTime    @updatedAt
   viajes       Viaje[]
   documentos   Documento[]
+  eirs         EIR[]
 }
 
 model Vehiculo {
-  id         String      @id @default(cuid())
-  patente    String      @unique
+  id         String         @id @default(cuid())
+  patente    String         @unique
   marca      String
   modelo     String
   anio       Int?
-  tipo       String      @default("Camión")
+  tipo       String         @default("Camión")
   motor      String?
   chasis     String?
   ciaSeguro  String?
-  activo     Boolean     @default(true)
-  createdAt  DateTime    @default(now())
+  activo     Boolean        @default(true)
+  createdAt  DateTime       @default(now())
   viajes     Viaje[]
   gastos     Gasto[]
   documentos Documento[]
+  eirs       EIR[]
+  pesadas    TicketPesada[]
 }
 
 model Viaje {
@@ -123,6 +127,7 @@ model Viaje {
   buque          String?
   voyageNum      String?
   eirs           EIR[]
+  pesadas        TicketPesada[]
   // GPS: token del link del chofer (/chofer/[token]) + última posición conocida
   trackingToken  String?           @unique
   ubicacionLat   Float?
@@ -148,23 +153,27 @@ model Gasto {
 }
 
 model Factura {
-  id            String        @id @default(cuid())
-  movimiento    String        @default("emitida")
-  tipo          String
-  puntoVenta    String
-  numero        String
-  fecha         DateTime
-  cuit          String
-  razonSocial   String
-  montoNeto     Float         @default(0)
-  iva           Float         @default(0)
-  otrosTributos Float         @default(0)
-  total         Float
-  estado        String        @default("pendiente")
-  viajeId       String?
-  viaje         Viaje?        @relation(fields: [viajeId], references: [id])
-  pagos         PagoFactura[]
-  createdAt     DateTime      @default(now())
+  id             String        @id @default(cuid())
+  movimiento     String        @default("emitida")
+  tipo           String
+  puntoVenta     String
+  numero         String
+  fecha          DateTime
+  cuit           String
+  razonSocial    String
+  montoNeto      Float         @default(0)
+  iva            Float         @default(0)
+  otrosTributos  Float         @default(0)
+  total          Float
+  estado         String        @default("pendiente")
+  cae            String? // emitida por el sistema vía ARCA (WSFE)
+  caeVencimiento DateTime?
+  arcaAmbiente   String? // homologacion | produccion
+  arcaRespuesta  Json?
+  viajeId        String?
+  viaje          Viaje?        @relation(fields: [viajeId], references: [id])
+  pagos          PagoFactura[]
+  createdAt      DateTime      @default(now())
 
   @@unique([movimiento, puntoVenta, numero])
 }
@@ -203,26 +212,29 @@ model PagoFactura {
 }
 
 model Documento {
-  id         String    @id @default(cuid())
-  tipo       String // seguro_vehiculo | recibo_sueldo | gasto_combustible | comprobante_pago | otro
-  nombre     String
-  url        String?
-  fecha      DateTime?
-  monto      Float?
-  empleadoId String?
-  empleado   Empleado? @relation(fields: [empleadoId], references: [id])
-  vehiculoId String?
-  vehiculo   Vehiculo? @relation(fields: [vehiculoId], references: [id])
-  viajeId    String?
-  viaje      Viaje?    @relation(fields: [viajeId], references: [id])
-  notas      String?
-  createdAt  DateTime  @default(now())
+  id          String    @id @default(cuid())
+  tipo        String // seguro_vehiculo | recibo_sueldo | gasto_combustible | comprobante_pago | otro
+  nombre      String
+  url         String?
+  fecha       DateTime?
+  monto       Float?
+  empleadoId  String?
+  empleado    Empleado? @relation(fields: [empleadoId], references: [id])
+  vehiculoId  String?
+  vehiculo    Vehiculo? @relation(fields: [vehiculoId], references: [id])
+  viajeId     String?
+  viaje       Viaje?    @relation(fields: [viajeId], references: [id])
+  notas       String?
+  vencimiento DateTime? // para alertas de documentación (VTV, licencia, psicoaptitud, seguros…)
+  createdAt   DateTime  @default(now())
+
+  @@index([vencimiento])
 }
 
 // Equipment Interchange Receipt: comprobante de entrega/recepción de contenedor en terminal.
 model EIR {
-  id             String   @id @default(cuid())
-  numeroEIR      String?  @unique // opcional: el OCR del chofer puede no leerlo
+  id             String    @id @default(cuid())
+  numeroEIR      String?   @unique // opcional: el OCR del chofer puede no leerlo
   fecha          DateTime
   movimiento     String // ENTREGA_LLENO / RECEPCION_LLENO / ENTREGA_VACIO / RECEPCION_VACIO / OTRO
   contenedorNum  String?
@@ -241,12 +253,44 @@ model EIR {
   choferNombre   String?
   archivoUrl     String? // foto original en Vercel Blob
   ocrRaw         Json? // respuesta raw del gateway de visión
-  origen         String   @default("admin") // admin | chofer
-  revisado       Boolean  @default(false) // false = cargado por OCR sin revisar
+  origen         String    @default("admin") // admin | chofer
+  revisado       Boolean   @default(false) // false = cargado por OCR sin revisar
   viajeId        String?
-  viaje          Viaje?   @relation(fields: [viajeId], references: [id], onDelete: SetNull)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  viaje          Viaje?    @relation(fields: [viajeId], references: [id], onDelete: SetNull)
+  vehiculoId     String? // vinculado por patente
+  vehiculo       Vehiculo? @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
+  empleadoId     String? // vinculado por nombre del chofer
+  empleado       Empleado? @relation(fields: [empleadoId], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([viajeId])
+  @@index([contenedorNum])
+}
+
+// Ticket de pesada de balanza (VGM), cargado por foto + OCR igual que el EIR.
+model TicketPesada {
+  id            String    @id @default(cuid())
+  numeroTicket  String?   @unique
+  fecha         DateTime
+  pesoBruto     Float? // kg
+  tara          Float? // kg
+  pesoNeto      Float? // kg
+  contenedorNum String?
+  camionPatente String?
+  balanza       String? // nombre/lugar de la balanza
+  operador      String?
+  observaciones String?
+  archivoUrl    String?
+  ocrRaw        Json?
+  origen        String    @default("admin") // admin | chofer
+  revisado      Boolean   @default(false)
+  viajeId       String?
+  viaje         Viaje?    @relation(fields: [viajeId], references: [id], onDelete: SetNull)
+  vehiculoId    String?
+  vehiculo      Vehiculo? @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([viajeId])
   @@index([contenedorNum])
