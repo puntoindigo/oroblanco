@@ -60,8 +60,7 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
 
   const listItems = useMemo(
     () => filtered.map((v) => ({ id: v.id, href: `/admin/viajes/${v.id}` })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filtered.map((v) => v.id).join(",")]
+    [filtered]
   );
   useKeyboardList(listItems, "/admin/viajes/nuevo");
   const { activeId } = useAdminKeyboardContext();

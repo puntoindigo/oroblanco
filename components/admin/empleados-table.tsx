@@ -34,8 +34,7 @@ type Empleado = {
 export default function EmpleadosTable({ empleados }: { empleados: Empleado[] }) {
   const listItems = useMemo(
     () => empleados.map((e) => ({ id: e.id, href: "/admin/empleados" })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [empleados.map((e) => e.id).join(",")]
+    [empleados]
   );
   useKeyboardList(listItems, "/admin/empleados");
   const { activeId } = useAdminKeyboardContext();

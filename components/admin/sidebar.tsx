@@ -45,7 +45,7 @@ export default function AdminSidebar({
 
   const { setHelpOpen } = useAdminKeyboardContext();
 
-  const SidebarContent = () => (
+  const sidebarContent = (
     <>
       <div className="px-4 py-5 border-b border-white/10">
         <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2">
@@ -194,7 +194,7 @@ export default function AdminSidebar({
           ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
         `}
       >
-        <SidebarContent />
+        {sidebarContent}
       </aside>
     </>
   );

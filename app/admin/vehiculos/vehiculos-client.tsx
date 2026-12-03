@@ -16,8 +16,7 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
 
   const listItems = useMemo(
     () => vehiculos.map((v) => ({ id: v.id, href: `/admin/vehiculos/${v.id}/editar` })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [vehiculos.map((v) => v.id).join(",")]
+    [vehiculos]
   );
   useKeyboardList(listItems, "/admin/vehiculos");
   const { activeId } = useAdminKeyboardContext();

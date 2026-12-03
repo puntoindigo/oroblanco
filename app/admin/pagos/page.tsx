@@ -31,20 +31,24 @@ export default function PagosPage() {
   const [linking, setLinking] = useState(false);
   const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const fetchPagos = useCallback(() => {
     fetch("/api/pagos")
       .then((r) => r.json())
       .then(setPagos)
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => {
+    setLoading(true);
+    fetchPagos();
+  }, [fetchPagos]);
+
+  // Primera carga: `loading` ya arranca en true, así que el effect no setea estado sincrónicamente.
+  useEffect(() => { fetchPagos(); }, [fetchPagos]);
 
   const listItems = useMemo(
     () => pagos.map((p) => ({ id: p.id, href: "/admin/pagos" })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pagos.map((p) => p.id).join(",")]
+    [pagos]
   );
   useKeyboardList(listItems, "/admin/pagos");
   const { activeId } = useAdminKeyboardContext();

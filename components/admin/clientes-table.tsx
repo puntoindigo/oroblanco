@@ -18,8 +18,7 @@ type Cliente = {
 export default function ClientesTable({ clientes }: { clientes: Cliente[] }) {
   const listItems = useMemo(
     () => clientes.map((c) => ({ id: c.id, href: `/admin/clientes/${c.id}` })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clientes.map((c) => c.id).join(",")]
+    [clientes]
   );
   useKeyboardList(listItems, "/admin/clientes/nuevo");
   const { activeId } = useAdminKeyboardContext();

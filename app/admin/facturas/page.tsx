@@ -18,7 +18,8 @@ type ViajeOpt = { id: string; label: string };
 export default function FacturasPage() {
   const [facturas, setFacturas] = useState<Factura[]>([]);
   const [viajes, setViajes] = useState<ViajeOpt[]>([]);
-  const [loading, setLoading] = useState(true);
+  // "Cargando" = el filtro actual todavía no tiene su respuesta (sin setState síncrono en el effect).
+  const [cargadoKey, setCargadoKey] = useState<string | null>(null);
   const [mes, setMes] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -44,14 +45,15 @@ export default function FacturasPage() {
       .catch(() => {});
   }, []);
 
+  const filtroKey = `${movimiento}|${mes}`;
+  const loading = cargadoKey !== filtroKey;
   useEffect(() => {
-    setLoading(true);
     const params = new URLSearchParams({ movimiento });
     if (mes) params.set("mes", mes);
     fetch(`/api/facturas?${params}`)
       .then((r) => r.json())
       .then(setFacturas)
-      .finally(() => setLoading(false));
+      .finally(() => setCargadoKey(`${movimiento}|${mes}`));
   }, [mes, movimiento]);
 
   async function handleImport() {
@@ -117,8 +119,7 @@ export default function FacturasPage() {
 
   const listItems = useMemo(
     () => facturas.map((f) => ({ id: f.id, href: "/admin/facturas" })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [facturas.map((f) => f.id).join(",")]
+    [facturas]
   );
   useKeyboardList(listItems, "/admin/facturas");
   const { activeId } = useAdminKeyboardContext();

@@ -70,8 +70,7 @@ export default function GastosPage() {
 
   const listItems = useMemo(
     () => gastos.map((g) => ({ id: g.id, href: "/admin/gastos" })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gastos.map((g) => g.id).join(",")]
+    [gastos]
   );
   useKeyboardList(listItems, "/admin/gastos");
   const { activeId } = useAdminKeyboardContext();
