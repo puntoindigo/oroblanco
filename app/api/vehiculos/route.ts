@@ -21,9 +21,17 @@ export async function POST(req: NextRequest) {
   const km = parseKm(kmActual);
   if (km === undefined) return NextResponse.json({ error: "Km actual inválido (entero positivo)" }, { status: 400 });
 
+  const patenteN = String(patente).toUpperCase().replace(/\s/g, "");
+  const existente = await prisma.vehiculo.findUnique({ where: { patente: patenteN }, select: { id: true, activo: true } });
+  if (existente) {
+    return NextResponse.json(
+      { error: `Ya existe un vehículo con patente ${patenteN}${existente.activo ? "" : " (está inactivo: reactivalo desde la lista)"}`, id: existente.id },
+      { status: 409 }
+    );
+  }
   const v = await prisma.vehiculo.create({
     data: {
-      patente: patente.toUpperCase().replace(/\s/g, ""),
+      patente: patenteN,
       marca,
       modelo,
       anio: anio ? parseInt(anio) : null,

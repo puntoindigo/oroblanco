@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { FileUp, ScanText, AlertTriangle } from "lucide-react";
 import { TIPOS_VEHICULO } from "@/lib/constants";
 import { TIPOS_DOCUMENTO } from "@/lib/vencimientos";
 import { achicarFoto } from "@/lib/imagen-cliente";
 import { ActionButton } from "@/components/ui/action";
-import { CheckField, Field, FormActions, FormMessage, FormSection, Input, Select, Textarea } from "@/components/ui/form";
+import { Field, FormActions, FormMessage, FormSection, Input, Select, Textarea } from "@/components/ui/form";
 import type { CamposDocVehiculo, ClaseDocVehiculo } from "@/lib/documento-vehiculo";
 
 export type VehiculoLector = {
@@ -44,62 +45,98 @@ const LABEL_CAMPO: Record<CampoVehiculo, string> = {
   marca: "Marca",
   modelo: "Modelo",
   anio: "Año",
-  motor: "N° de motor",
-  chasis: "N° de chasis",
-  ciaSeguro: "Compañía de seguro",
+  motor: "Motor",
+  chasis: "Chasis",
+  ciaSeguro: "Seguro",
 };
 
+type DocForm = { nombre: string; emisor: string; numero: string; fecha: string; vencimiento: string; monto: string; notas: string };
+type NuevoForm = { patente: string; marca: string; modelo: string; anio: string; tipo: string; motor: string; chasis: string };
 type Leido = { archivoUrl: string; archivoTipo: string; campos: CamposDocVehiculo | null; aviso: string | null };
 
-const comparar = (a: unknown, b: unknown) =>
+const igual = (a: unknown, b: unknown) =>
   String(a ?? "").trim().toUpperCase().replace(/\s/g, "") === String(b ?? "").trim().toUpperCase().replace(/\s/g, "");
 
+/** Datos del vehículo que trae el documento (los vacíos no se mandan: no borran lo cargado). */
+function datosLeidos(c: CamposDocVehiculo | null, tipoDoc: string, emisor: string): Partial<Record<CampoVehiculo, string>> {
+  const d: Partial<Record<CampoVehiculo, string>> = {};
+  if (c?.marca) d.marca = c.marca;
+  if (c?.modelo) d.modelo = c.modelo;
+  if (c?.anio) d.anio = String(c.anio);
+  if (c?.motor) d.motor = c.motor;
+  if (c?.chasis) d.chasis = c.chasis;
+  if (tipoDoc === "seguro_vehiculo" && emisor.trim()) d.ciaSeguro = emisor.trim();
+  return d;
+}
+
 /**
- * Sube una póliza / recibo de seguro / VTV / cédula, la lee con IA y propone: el documento (con
- * compañía, número y vencimiento, que entra en Vencimientos) y los datos del vehículo que faltan o
- * difieren. Nada se guarda hasta que el admin confirma.
+ * Sube una póliza / recibo de seguro / VTV / cédula y la lee con IA. Si están los datos mínimos
+ * guarda directo: registra el documento (entra en Vencimientos) y actualiza el vehículo con lo leído
+ * (o lo da de alta si la patente no existe). Solo pide revisar si falta algo o el dominio no coincide.
+ * `modo="nuevo"`: pantalla de alta; al terminar lleva a la ficha del vehículo.
  */
 export default function DocVehiculoLector({
   vehiculos,
   vehiculoId: fijo,
+  modo,
 }: {
   vehiculos: VehiculoLector[];
   vehiculoId?: string;
+  modo?: "nuevo";
 }) {
   const router = useRouter();
   const [fase, setFase] = useState<"elegir" | "leyendo" | "revisar" | "guardando">("elegir");
   const [error, setError] = useState("");
-  const [ok, setOk] = useState("");
+  const [ok, setOk] = useState<{ texto: string; vehiculoId: string } | null>(null);
+  const [aviso, setAviso] = useState("");
   const [leido, setLeido] = useState<Leido | null>(null);
 
   const [tipo, setTipo] = useState("seguro_vehiculo");
-  const [doc, setDoc] = useState({ nombre: "", emisor: "", numero: "", fecha: "", vencimiento: "", monto: "", notas: "" });
+  const [doc, setDoc] = useState<DocForm>({ nombre: "", emisor: "", numero: "", fecha: "", vencimiento: "", monto: "", notas: "" });
   const [vehiculoSel, setVehiculoSel] = useState<string>(fijo ?? "");
-  const [nuevo, setNuevo] = useState({ patente: "", marca: "", modelo: "", anio: "", tipo: "Camión", motor: "", chasis: "" });
-  const [valores, setValores] = useState<Record<CampoVehiculo, string>>({ marca: "", modelo: "", anio: "", motor: "", chasis: "", ciaSeguro: "" });
-  const [marcados, setMarcados] = useState<Record<CampoVehiculo, boolean>>({ marca: false, modelo: false, anio: false, motor: false, chasis: false, ciaSeguro: false });
+  const [nuevo, setNuevo] = useState<NuevoForm>({ patente: "", marca: "", modelo: "", anio: "", tipo: "Camión", motor: "", chasis: "" });
 
-  const veh = vehiculos.find((v) => v.id === vehiculoSel) ?? null;
   const c = leido?.campos ?? null;
 
-  /** Al elegir otro vehículo se recalcula qué datos conviene actualizar (los vacíos van marcados). */
-  function prepararComparacion(v: VehiculoLector | null, campos: CamposDocVehiculo | null, tipoDoc: string) {
-    const leidos: Record<CampoVehiculo, string> = {
-      marca: campos?.marca ?? "",
-      modelo: campos?.modelo ?? "",
-      anio: campos?.anio ? String(campos.anio) : "",
-      motor: campos?.motor ?? "",
-      chasis: campos?.chasis ?? "",
-      ciaSeguro: tipoDoc === "seguro_vehiculo" ? campos?.compania ?? "" : "",
-    };
-    const m = { ...marcados };
-    for (const k of Object.keys(leidos) as CampoVehiculo[]) {
-      const actual = v ? v[k] : null;
-      // Marcado si el vehículo no lo tenía; la compañía de seguro siempre (es la vigente).
-      m[k] = !!leidos[k] && !comparar(actual, leidos[k]) && (k === "ciaSeguro" || actual == null || actual === "");
+  async function guardar(p: { leido: Leido; tipo: string; doc: DocForm; vehiculoSel: string; nuevo: NuevoForm }) {
+    setError("");
+    setFase("guardando");
+    const veh = vehiculos.find((v) => v.id === p.vehiculoSel) ?? null;
+    const actualizar = datosLeidos(p.leido.campos, p.tipo, p.doc.emisor);
+    try {
+      const res = await fetch("/api/vehiculos/documentos/confirmar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          archivoUrl: p.leido.archivoUrl,
+          archivoTipo: p.leido.archivoTipo,
+          tipo: p.tipo,
+          ...p.doc,
+          ...(p.vehiculoSel === "nuevo"
+            ? { nuevoVehiculo: p.nuevo }
+            : { vehiculoId: p.vehiculoSel, actualizar }),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `No se pudo guardar (${res.status})`);
+
+      const cambios = veh
+        ? (Object.keys(actualizar) as CampoVehiculo[]).filter((k) => !igual(veh[k], actualizar[k])).map((k) => `${LABEL_CAMPO[k]}: ${actualizar[k]}`)
+        : [];
+      const vto = p.doc.vencimiento ? ` · vence ${p.doc.vencimiento.split("-").reverse().join("/")}` : "";
+      const texto = data.vehiculoCreado
+        ? `Vehículo ${p.nuevo.patente} dado de alta y ${p.doc.nombre} registrado${vto}.`
+        : `${p.doc.nombre} registrado${vto}.${cambios.length ? ` Vehículo actualizado — ${cambios.join(" · ")}.` : ""}`;
+      setOk({ texto, vehiculoId: data.vehiculoId });
+      setLeido(null);
+      setFase("elegir");
+      if (modo === "nuevo") router.push(`/admin/vehiculos/${data.vehiculoId}/editar`);
+      else router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar");
+      setLeido(p.leido);
+      setFase("revisar");
     }
-    setValores(leidos);
-    setMarcados(m);
   }
 
   async function leer(e: React.ChangeEvent<HTMLInputElement>) {
@@ -107,7 +144,8 @@ export default function DocVehiculoLector({
     e.target.value = "";
     if (!f) return;
     setError("");
-    setOk("");
+    setOk(null);
+    setAviso("");
     let archivo: Blob = f;
     if (f.type.startsWith("image/")) archivo = await achicarFoto(f, 2400, 0.88);
     else if (f.type !== "application/pdf") return setError("Solo PDF, JPG o PNG.");
@@ -116,113 +154,117 @@ export default function DocVehiculoLector({
     setFase("leyendo");
     const fd = new FormData();
     fd.append("archivo", archivo, f.type.startsWith("image/") ? "documento.jpg" : f.name);
+    let data: { archivoUrl: string; archivoTipo: string; campos: CamposDocVehiculo | null; vehiculoSugeridoId: string | null; aviso: string | null; error?: string };
     try {
       const res = await fetch("/api/vehiculos/documentos/leer", { method: "POST", body: fd });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? "No se pudo procesar el archivo");
-      const campos: CamposDocVehiculo | null = data.campos;
-      const tipoDoc = campos ? TIPO_POR_CLASE[campos.clase] : "seguro_vehiculo";
-      const notas = [
-        campos?.cobertura && `Cobertura: ${campos.cobertura}`,
-        campos?.titular && `Titular: ${campos.titular}`,
-        campos?.vigenciaDesde && `Vigencia desde ${campos.vigenciaDesde.split("-").reverse().join("/")}`,
-      ].filter(Boolean).join(" · ");
-      setLeido({ archivoUrl: data.archivoUrl, archivoTipo: data.archivoTipo, campos, aviso: data.aviso });
-      setTipo(tipoDoc);
-      setDoc({
-        nombre: campos ? `${NOMBRE_POR_CLASE[campos.clase]}${campos.compania ? ` — ${campos.compania}` : ""}` : TIPOS_DOCUMENTO[tipoDoc].label,
-        emisor: campos?.compania ?? "",
-        numero: campos?.numero ?? "",
-        fecha: campos?.fechaEmision ?? campos?.vigenciaDesde ?? "",
-        vencimiento: campos?.vigenciaHasta ?? "",
-        monto: campos?.monto != null ? String(campos.monto) : "",
-        notas,
-      });
-      const sel = fijo ?? data.vehiculoSugeridoId ?? (campos?.patente ? "nuevo" : "");
-      setVehiculoSel(sel);
-      setNuevo({
-        patente: campos?.patente ?? "",
-        marca: campos?.marca ?? "",
-        modelo: campos?.modelo ?? "",
-        anio: campos?.anio ? String(campos.anio) : "",
-        tipo: "Camión",
-        motor: campos?.motor ?? "",
-        chasis: campos?.chasis ?? "",
-      });
-      prepararComparacion(vehiculos.find((v) => v.id === sel) ?? null, campos, tipoDoc);
-      setFase("revisar");
+      data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `No se pudo procesar el archivo (${res.status})`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo procesar el archivo");
       setFase("elegir");
+      return;
     }
+
+    const campos = data.campos;
+    const tipoDoc = campos ? TIPO_POR_CLASE[campos.clase] : "seguro_vehiculo";
+    const docForm: DocForm = {
+      nombre: campos ? `${NOMBRE_POR_CLASE[campos.clase]}${campos.compania ? ` — ${campos.compania}` : ""}` : TIPOS_DOCUMENTO[tipoDoc].label,
+      emisor: campos?.compania ?? "",
+      numero: campos?.numero ?? "",
+      fecha: campos?.fechaEmision ?? campos?.vigenciaDesde ?? "",
+      vencimiento: campos?.vigenciaHasta ?? "",
+      monto: campos?.monto != null ? String(campos.monto) : "",
+      notas: [
+        campos?.cobertura && `Cobertura: ${campos.cobertura}`,
+        campos?.titular && `Titular: ${campos.titular}`,
+        campos?.vigenciaDesde && `Vigencia desde ${campos.vigenciaDesde.split("-").reverse().join("/")}`,
+      ].filter(Boolean).join(" · "),
+    };
+    const sel = fijo ?? data.vehiculoSugeridoId ?? (campos?.patente ? "nuevo" : "");
+    const nuevoForm: NuevoForm = {
+      patente: campos?.patente ?? "",
+      marca: campos?.marca ?? "",
+      modelo: campos?.modelo ?? "",
+      anio: campos?.anio ? String(campos.anio) : "",
+      tipo: "Camión",
+      motor: campos?.motor ?? "",
+      chasis: campos?.chasis ?? "",
+    };
+    const l: Leido = { archivoUrl: data.archivoUrl, archivoTipo: data.archivoTipo, campos, aviso: data.aviso };
+    setLeido(l);
+    setTipo(tipoDoc);
+    setDoc(docForm);
+    setVehiculoSel(sel);
+    setNuevo(nuevoForm);
+
+    // ¿Se puede guardar sin preguntar nada?
+    const veh = vehiculos.find((v) => v.id === sel) ?? null;
+    const falta: string[] = [];
+    if (!campos) falta.push("los datos del documento");
+    if (!sel) falta.push("el vehículo (no se leyó el dominio)");
+    if (sel === "nuevo" && !nuevoForm.patente) falta.push("la patente");
+    if (TIPOS_DOCUMENTO[tipoDoc]?.alertaDias !== null && !docForm.vencimiento) falta.push("hasta cuándo cubre / vence");
+    if (tipoDoc === "seguro_vehiculo" && !docForm.emisor) falta.push("la compañía");
+    const patenteDistinta = !!(campos?.patente && veh && !igual(campos.patente, veh.patente));
+
+    if (!falta.length && !patenteDistinta) {
+      await guardar({ leido: l, tipo: tipoDoc, doc: docForm, vehiculoSel: sel, nuevo: nuevoForm });
+      return;
+    }
+    setAviso(
+      patenteDistinta
+        ? `El documento es del dominio ${campos!.patente} pero estás en el vehículo ${veh!.patente}. Revisá antes de guardar.`
+        : data.aviso ?? `No se pudo leer ${falta.join(", ")}: completalo y guardá.`
+    );
+    setFase("revisar");
   }
 
-  async function guardar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!leido) return;
-    setError("");
-    setFase("guardando");
-    const actualizar: Partial<Record<CampoVehiculo, string>> = {};
-    for (const k of Object.keys(marcados) as CampoVehiculo[]) if (marcados[k] && valores[k]) actualizar[k] = valores[k];
-    try {
-      const res = await fetch("/api/vehiculos/documentos/confirmar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          archivoUrl: leido.archivoUrl,
-          archivoTipo: leido.archivoTipo,
-          tipo,
-          ...doc,
-          ...(vehiculoSel === "nuevo"
-            ? { nuevoVehiculo: nuevo }
-            : { vehiculoId: vehiculoSel, actualizar }),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? "No se pudo guardar");
-      setOk(
-        data.vehiculoCreado
-          ? "Listo: se dio de alta el vehículo y quedó registrado el documento."
-          : `Listo: documento guardado${Object.keys(actualizar).length ? " y datos del vehículo actualizados" : ""}.`
-      );
-      setLeido(null);
-      setFase("elegir");
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar");
-      setFase("revisar");
-    }
-  }
-
-  if (fase === "elegir" || fase === "leyendo") {
+  if (fase !== "revisar") {
     return (
       <div className="space-y-3">
         <label
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-oro/40 bg-blanco px-4 py-6 text-center hover:border-oro ${fase === "leyendo" ? "pointer-events-none opacity-70" : ""}`}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-oro/40 bg-blanco px-4 py-6 text-center hover:border-oro ${fase !== "elegir" ? "pointer-events-none opacity-70" : ""}`}
         >
-          {fase === "leyendo" ? <ScanText className="size-7 animate-pulse text-oro" aria-hidden /> : <FileUp className="size-7 text-oro" aria-hidden />}
+          {fase !== "elegir" ? <ScanText className="size-7 animate-pulse text-oro" aria-hidden /> : <FileUp className="size-7 text-oro" aria-hidden />}
           <span className="text-sm font-semibold text-navy">
-            {fase === "leyendo" ? "Leyendo el documento…" : "Subir póliza, recibo del seguro, VTV o cédula"}
+            {fase === "leyendo" ? "Leyendo el documento…" : fase === "guardando" ? "Guardando…" : modo === "nuevo" ? "Subir la póliza o la cédula del vehículo" : "Subir póliza, recibo del seguro, VTV o cédula"}
           </span>
-          <span className="text-xs text-acero">PDF, JPG o PNG · máx. 4 MB. Se leen los datos y los revisás antes de guardar.</span>
-          <input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={leer} disabled={fase === "leyendo"} />
+          <span className="text-xs text-acero">
+            PDF, JPG o PNG · máx. 4 MB. Se leen los datos y se guardan solos{modo === "nuevo" ? ": crea el vehículo con patente, marca, modelo, motor, chasis y seguro" : ""}.
+          </span>
+          <input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={leer} disabled={fase !== "elegir"} />
         </label>
         {error && <FormMessage>{error}</FormMessage>}
-        {ok && <FormMessage tone="success">{ok}</FormMessage>}
+        {ok && (
+          <FormMessage tone="success">
+            {ok.texto}
+            {!fijo && modo !== "nuevo" && (
+              <> <Link href={`/admin/vehiculos/${ok.vehiculoId}/editar`} className="font-semibold underline">Ver vehículo</Link></>
+            )}
+          </FormMessage>
+        )}
       </div>
     );
   }
 
-  const patenteDistinta = c?.patente && veh && !comparar(c.patente, veh.patente);
-  const camposComparables = (Object.keys(valores) as CampoVehiculo[]).filter((k) => valores[k] && (!veh || !comparar(veh[k], valores[k])));
+  const veh = vehiculos.find((v) => v.id === vehiculoSel) ?? null;
+  const requiereVto = TIPOS_DOCUMENTO[tipo]?.alertaDias !== null;
 
   return (
-    <form onSubmit={guardar} className="space-y-1">
-      {leido?.aviso && <FormMessage tone="warning" className="mb-3">{leido.aviso}</FormMessage>}
+    <form
+      onSubmit={(e) => { e.preventDefault(); if (leido) void guardar({ leido, tipo, doc, vehiculoSel, nuevo }); }}
+      className="space-y-1"
+    >
+      {aviso && (
+        <FormMessage tone="warning" className="mb-3">
+          <AlertTriangle className="mr-1 inline size-4" aria-hidden />
+          {aviso}
+        </FormMessage>
+      )}
 
       <FormSection title="Documento" description="Queda en Documentos y, con vencimiento, en las alertas de Vencimientos.">
         <Field label="Tipo" required>
-          <Select value={tipo} onChange={(e) => { setTipo(e.target.value); prepararComparacion(veh, c, e.target.value); }}>
+          <Select value={tipo} onChange={(e) => setTipo(e.target.value)}>
             {TIPOS_DOC_VEHICULO.map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
           </Select>
         </Field>
@@ -230,7 +272,7 @@ export default function DocVehiculoLector({
           <Input value={doc.nombre} onChange={(e) => setDoc({ ...doc, nombre: e.target.value })} required maxLength={200} />
         </Field>
         <Field label={tipo === "seguro_vehiculo" ? "Compañía de seguro" : "Emisor"} required={tipo === "seguro_vehiculo"}>
-          <Input value={doc.emisor} onChange={(e) => { setDoc({ ...doc, emisor: e.target.value }); if (tipo === "seguro_vehiculo") setValores({ ...valores, ciaSeguro: e.target.value }); }} required={tipo === "seguro_vehiculo"} maxLength={120} />
+          <Input value={doc.emisor} onChange={(e) => setDoc({ ...doc, emisor: e.target.value })} required={tipo === "seguro_vehiculo"} maxLength={120} />
         </Field>
         <Field label={tipo === "seguro_vehiculo" ? "N° de póliza" : "Número"}>
           <Input value={doc.numero} onChange={(e) => setDoc({ ...doc, numero: e.target.value })} maxLength={60} />
@@ -238,12 +280,8 @@ export default function DocVehiculoLector({
         <Field label={c?.clase === "recibo_seguro" ? "Fecha de pago" : "Fecha de emisión"}>
           <Input type="date" value={doc.fecha} onChange={(e) => setDoc({ ...doc, fecha: e.target.value })} />
         </Field>
-        <Field
-          label={tipo === "seguro_vehiculo" ? "Cubierto hasta" : "Vencimiento"}
-          required={TIPOS_DOCUMENTO[tipo]?.alertaDias !== null}
-          hint={!doc.vencimiento ? "No se leyó: completalo para que avise antes de vencer." : undefined}
-        >
-          <Input type="date" value={doc.vencimiento} onChange={(e) => setDoc({ ...doc, vencimiento: e.target.value })} required={TIPOS_DOCUMENTO[tipo]?.alertaDias !== null} />
+        <Field label={tipo === "seguro_vehiculo" ? "Cubierto hasta" : "Vencimiento"} required={requiereVto}>
+          <Input type="date" value={doc.vencimiento} onChange={(e) => setDoc({ ...doc, vencimiento: e.target.value })} required={requiereVto} />
         </Field>
         <Field label="Monto pagado">
           <Input inputMode="decimal" value={doc.monto} onChange={(e) => setDoc({ ...doc, monto: e.target.value })} placeholder="0,00" />
@@ -253,28 +291,23 @@ export default function DocVehiculoLector({
         </Field>
       </FormSection>
 
-      <FormSection title="Vehículo" description={c?.patente ? `Dominio leído: ${c.patente}` : "No se leyó el dominio."}>
+      <FormSection
+        title="Vehículo"
+        description={
+          vehiculoSel === "nuevo"
+            ? "Se da de alta con estos datos."
+            : "Los datos leídos (marca, modelo, año, motor, chasis y compañía) se guardan en el vehículo."
+        }
+      >
         {!fijo && (
           <Field label="Vehículo" required span="full">
-            <Select
-              value={vehiculoSel}
-              required
-              onChange={(e) => { setVehiculoSel(e.target.value); prepararComparacion(vehiculos.find((v) => v.id === e.target.value) ?? null, c, tipo); }}
-            >
+            <Select value={vehiculoSel} required onChange={(e) => setVehiculoSel(e.target.value)}>
               <option value="">— Elegí —</option>
               {vehiculos.map((v) => <option key={v.id} value={v.id}>{v.patente} · {v.marca} {v.modelo}</option>)}
               <option value="nuevo">+ Dar de alta un vehículo nuevo con estos datos</option>
             </Select>
           </Field>
         )}
-
-        {patenteDistinta && (
-          <FormMessage tone="warning" className="sm:col-span-2">
-            <AlertTriangle className="mr-1 inline size-4" aria-hidden />
-            El documento dice {c!.patente} y el vehículo elegido es {veh!.patente}. Revisá que sea el correcto.
-          </FormMessage>
-        )}
-
         {vehiculoSel === "nuevo" ? (
           <>
             <Field label="Patente" required>
@@ -291,37 +324,18 @@ export default function DocVehiculoLector({
             <Field label="N° de motor"><Input value={nuevo.motor} onChange={(e) => setNuevo({ ...nuevo, motor: e.target.value })} maxLength={40} className="font-mono" /></Field>
             <Field label="N° de chasis" span="full"><Input value={nuevo.chasis} onChange={(e) => setNuevo({ ...nuevo, chasis: e.target.value })} maxLength={40} className="font-mono" /></Field>
           </>
-        ) : veh && camposComparables.length > 0 ? (
-          <div className="space-y-2 sm:col-span-2">
-            <p className="text-xs text-acero">Datos leídos que el vehículo no tiene o tiene distintos. Marcá los que querés guardar:</p>
-            {camposComparables.map((k) => (
-              <div key={k} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_1fr]">
-                <CheckField
-                  checked={marcados[k]}
-                  onChange={(e) => setMarcados({ ...marcados, [k]: e.target.checked })}
-                  label={LABEL_CAMPO[k]}
-                  hint={veh[k] != null && veh[k] !== "" ? `Hoy: ${veh[k]}` : "Hoy: sin cargar"}
-                />
-                <Input
-                  value={valores[k]}
-                  onChange={(e) => setValores({ ...valores, [k]: e.target.value })}
-                  className={k === "motor" || k === "chasis" ? "font-mono" : undefined}
-                  aria-label={`${LABEL_CAMPO[k]} leído`}
-                />
-              </div>
-            ))}
-          </div>
         ) : veh ? (
-          <p className="text-xs text-acero sm:col-span-2">Los datos del vehículo coinciden con el documento.</p>
+          <p className="text-xs text-acero sm:col-span-2">
+            {veh.patente} · {veh.marca} {veh.modelo}
+            {c?.patente && !igual(c.patente, veh.patente) && <> · <strong className="text-amber-700">el documento dice {c.patente}</strong></>}
+          </p>
         ) : null}
       </FormSection>
 
       {error && <FormMessage className="mt-4">{error}</FormMessage>}
       <FormActions>
-        <ActionButton type="submit" size="md" disabled={fase === "guardando"}>
-          {fase === "guardando" ? "Guardando…" : "Guardar"}
-        </ActionButton>
-        <ActionButton variant="secondary" size="md" onClick={() => { setLeido(null); setFase("elegir"); }}>
+        <ActionButton type="submit" size="md">Guardar</ActionButton>
+        <ActionButton variant="secondary" size="md" onClick={() => { setLeido(null); setAviso(""); setFase("elegir"); }}>
           Cancelar
         </ActionButton>
       </FormActions>

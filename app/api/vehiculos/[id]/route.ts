@@ -29,8 +29,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     data.kmActual = km;
   }
 
-  const updated = await prisma.vehiculo.update({ where: { id }, data });
-  return NextResponse.json(updated);
+  try {
+    const updated = await prisma.vehiculo.update({ where: { id }, data });
+    return NextResponse.json(updated);
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "P2002") return NextResponse.json({ error: "Ya existe otro vehículo con esa patente" }, { status: 409 });
+    if (code === "P2025") return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+    throw e;
+  }
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {

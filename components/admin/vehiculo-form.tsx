@@ -52,8 +52,8 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Error al guardar");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Error al guardar (${res.status})`);
       router.push("/admin/vehiculos");
       router.refresh();
     } catch (e: unknown) {
