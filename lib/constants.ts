@@ -97,3 +97,11 @@ export const MOVIMIENTO_EIR_LABELS: Record<string, string> = {
 export const TIPOS_CONTENEDOR = ["20DV", "40DV", "40HC", "20RF", "40RH", "HK40", "20OT", "40OT", "20FR", "40FR"];
 
 export const ARMADORES = ["MAERSK", "MSC", "HAPAG-LLOYD", "CMA CGM", "COSCO", "ONE", "EVERGREEN", "HMM", "ZIM", "PIL"];
+
+/** Estado del vehículo en TPR (DocUX). null = sin indicar. */
+export const ESTADOS_TPR: Record<string, string> = {
+  habilitado: "Habilitado en TPR",
+  pendiente: "Pendiente de aprobación en TPR",
+  no_registrado: "Entra a TPR pero no está dado de alta",
+  no_va: "No entra a TPR",
+};

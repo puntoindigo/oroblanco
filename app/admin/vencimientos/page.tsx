@@ -32,13 +32,15 @@ function Fila({ g, i }: { g: GrupoVencimiento; i: ItemVencimiento }) {
     );
   return (
     <li className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <span className="w-full sm:w-44 font-medium text-navy">{labelTipo(i.tipo)}</span>
+      <span className="w-full sm:w-44 font-medium text-navy">{i.label ?? labelTipo(i.tipo)}</span>
       {badge}
-      {i.vencimiento && (
+      {i.nota ? (
+        <span className="text-xs text-acero">{i.nota}</span>
+      ) : i.vencimiento ? (
         <span className="text-xs text-acero">
-          {fechaCorta(i.vencimiento)} · {textoDias(i.dias)}
+          {i.label && `${i.nombre} · `}{fechaCorta(i.vencimiento)} · {textoDias(i.dias)}
         </span>
-      )}
+      ) : null}
       <span className="ml-auto flex gap-3 text-xs">
         {i.url && (
           <a href={/^https?:\/\//i.test(i.url) ? i.url : undefined} target="_blank" rel="noopener noreferrer" className="text-navy-light hover:underline">
@@ -46,8 +48,8 @@ function Fila({ g, i }: { g: GrupoVencimiento; i: ItemVencimiento }) {
           </a>
         )}
         {i.estado !== "vigente" && i.estado !== "sin_fecha" && (
-          <Link href={linkCarga(g, i.tipo)} className="text-navy-light font-semibold hover:underline">
-            {i.estado === "falta" ? "Cargar" : "Renovar"}
+          <Link href={i.href ?? linkCarga(g, i.tipo)} className="text-navy-light font-semibold hover:underline">
+            {i.tipo === "tpr" ? "Resolver" : i.estado === "falta" ? "Cargar" : "Renovar"}
           </Link>
         )}
       </span>
@@ -72,7 +74,7 @@ function Seccion({ titulo, grupos, vacio }: { titulo: string; grupos: GrupoVenci
                   .join(" · ") || "todo al día"}
               </span>
               <Link
-                href={g.entidad === "chofer" ? `/admin/documentos/nuevo?empleadoId=${g.id}` : `/admin/vehiculos/${g.id}/editar`}
+                href={g.entidad === "chofer" ? `/admin/documentos/nuevo?empleadoId=${g.id}` : g.entidad === "empresa" ? "/admin/documentos" : `/admin/vehiculos/${g.id}/editar`}
                 className="ml-auto text-xs text-navy-light hover:underline"
               >
                 + Documento
@@ -108,11 +110,12 @@ export default async function VencimientosPage() {
           </>
         }
         actions={
-          <ActionLink href="/admin/documentos/nuevo">
-            <Upload aria-hidden /> Cargar documento
+          <ActionLink href="/admin/documentos">
+            <Upload aria-hidden /> Subir documentos
           </ActionLink>
         }
       />
+      <Seccion titulo="Empresa" grupos={[r.empresa]} vacio="" />
       <Seccion titulo="Choferes" grupos={ordenar(r.choferes)} vacio="No hay choferes activos." />
       <Seccion titulo="Vehículos" grupos={ordenar(r.vehiculos)} vacio="No hay vehículos activos." />
     </PageContainer>

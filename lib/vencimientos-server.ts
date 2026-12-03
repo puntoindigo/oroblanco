@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { estadoVencimiento, OBLIGATORIOS, TIPOS_DOCUMENTO, type EstadoVto } from "./vencimientos";
+import { ESTADOS_TPR } from "./constants";
 
 export type ItemVencimiento = {
   documentoId: string | null; // null = falta cargar
@@ -9,10 +10,13 @@ export type ItemVencimiento = {
   estado: EstadoVto | "falta";
   dias: number | null;
   url: string | null;
+  label?: string; // para ítems que no son un tipo de documento (p. ej. "Habilitación TPR")
+  nota?: string; // detalle en lugar de la fecha
+  href?: string; // a dónde lleva "Cargar / Resolver"
 };
 
 export type GrupoVencimiento = {
-  entidad: "chofer" | "vehiculo";
+  entidad: "chofer" | "vehiculo" | "empresa";
   id: string;
   nombre: string;
   items: ItemVencimiento[];
@@ -33,8 +37,10 @@ function ultimosPorTipo<T extends { tipo: string; vencimiento: Date | null; crea
   return [...porTipo.values()];
 }
 
+type DocVto = { id: string; tipo: string; nombre: string; vencimiento: Date | null; createdAt: Date; url: string | null };
+
 function armarItems(
-  docs: { id: string; tipo: string; nombre: string; vencimiento: Date | null; createdAt: Date; url: string | null }[],
+  docs: DocVto[],
   obligatorios: readonly string[]
 ): ItemVencimiento[] {
   const conVto = docs.filter((d) => TIPOS_DOCUMENTO[d.tipo]?.alertaDias !== null);
@@ -62,27 +68,98 @@ function contar(g: Omit<GrupoVencimiento, "vencidos" | "porVencer" | "faltan">):
 
 const SELECT_DOC = { id: true, tipo: true, nombre: true, vencimiento: true, createdAt: true, url: true } as const;
 
+const ORDEN_ESTADO: Record<string, number> = { vencido: 0, falta: 1, por_vencer: 2, vigente: 3, sin_fecha: 4 };
+const ordenarItems = (items: ItemVencimiento[]) =>
+  items.sort((a, b) => ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado] || (a.dias ?? 1e9) - (b.dias ?? 1e9));
+
+const norm = (s: string | null | undefined) =>
+  (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Documentos de empresa obligatorios: ART vigente y F.931 del último mes. */
+export const OBLIGATORIOS_EMPRESA = ["art", "f931"] as const;
+
+/**
+ * F.931: no vence, pero se presenta todos los meses. Al día si el último se cargó hace menos de
+ * 40 días; "por vencer" hasta 60; después, "vencido" (desactualizado).
+ */
+function itemF931(docs: (DocVto & { fecha: Date | null })[], ahora: Date): ItemVencimiento {
+  const f = docs.filter((d) => d.tipo === "f931").sort((a, b) => (b.fecha ?? b.createdAt).getTime() - (a.fecha ?? a.createdAt).getTime())[0];
+  if (!f) return { documentoId: null, tipo: "f931", nombre: "F.931", vencimiento: null, estado: "falta", dias: null, url: null, href: "/admin/documentos" };
+  const dias = Math.floor((ahora.getTime() - (f.fecha ?? f.createdAt).getTime()) / 86_400_000);
+  return {
+    documentoId: f.id, tipo: "f931", nombre: f.nombre, vencimiento: null, url: f.url, dias: null,
+    estado: dias > 60 ? "vencido" : dias > 40 ? "por_vencer" : "vigente",
+    nota: `${f.nombre} · cargado hace ${dias} d${dias > 40 ? " — falta el del último mes" : ""}`,
+    href: "/admin/documentos",
+  };
+}
+
+/** ¿La nómina / certificado de ART menciona a este empleado (por CUIL o por apellido + nombre)? */
+function artCubre(texto: string | null, e: { nombre: string; apellido: string | null; cuit: string | null }): boolean {
+  if (!texto) return false;
+  const cuil = (e.cuit ?? "").replace(/\D/g, "");
+  if (cuil.length >= 8 && texto.replace(/\D/g, " ").split(" ").some((n) => n === cuil || (cuil.length === 11 && n === cuil.slice(2, 10)))) return true;
+  const t = ` ${norm(texto)} `;
+  const palabras = norm(`${e.apellido ?? ""} ${e.nombre}`).split(" ").filter((w) => w.length > 2);
+  return palabras.length >= 2 && palabras.slice(0, 2).every((w) => t.includes(` ${w} `));
+}
+
+function itemTPR(v: { id: string; tpr: string | null }): ItemVencimiento | null {
+  const base = { documentoId: null, tipo: "tpr", nombre: "Habilitación TPR", vencimiento: null, dias: null, url: null, label: "Habilitación TPR", href: `/admin/vehiculos/${v.id}/editar` };
+  if (v.tpr === "no_va") return null;
+  if (v.tpr === "habilitado") return { ...base, estado: "vigente", nota: ESTADOS_TPR.habilitado };
+  if (v.tpr === "pendiente") return { ...base, estado: "por_vencer", nota: "Documentación pendiente de aprobación en DocUX" };
+  if (v.tpr === "no_registrado") return { ...base, estado: "falta", nota: "Darlo de alta en DocUX con su documentación" };
+  return { ...base, estado: "falta", nota: "Indicá en la ficha si entra a TPR y su estado" };
+}
+
 /** Estado de la documentación de todos los choferes y vehículos activos. */
 export async function resumenVencimientos() {
-  const [empleados, vehiculos] = await Promise.all([
+  const ahora = new Date();
+  const [empleados, vehiculos, docsEmpresa, arts] = await Promise.all([
     prisma.empleado.findMany({
       where: { activo: true },
-      select: { id: true, nombre: true, apellido: true, documentos: { select: SELECT_DOC } },
+      select: { id: true, nombre: true, apellido: true, cuit: true, documentos: { select: SELECT_DOC } },
       orderBy: { apellido: "asc" },
     }),
     prisma.vehiculo.findMany({
       where: { activo: true },
-      select: { id: true, patente: true, marca: true, modelo: true, tipo: true, documentos: { select: SELECT_DOC } },
+      select: { id: true, patente: true, marca: true, modelo: true, tipo: true, tpr: true, documentos: { select: SELECT_DOC } },
       orderBy: { patente: "asc" },
     }),
+    // Documentos de la empresa: sin vehículo ni empleado.
+    prisma.documento.findMany({
+      where: { vehiculoId: null, empleadoId: null },
+      select: { ...SELECT_DOC, fecha: true },
+    }),
+    // Toda ART cargada (para ver qué choferes figuran en alguna nómina vigente).
+    prisma.documento.findMany({
+      where: { tipo: "art" },
+      select: { ...SELECT_DOC, textoBusqueda: true, empleadoId: true },
+    }),
   ]);
+
+  // Cobertura ART por chofer: la del propio legajo o una nómina que lo nombre; manda la de vencimiento más lejano.
+  function itemART(e: (typeof empleados)[number]): ItemVencimiento {
+    const cubre = arts
+      .filter((a) => a.empleadoId === e.id || artCubre(a.textoBusqueda, e))
+      .sort((a, b) => (b.vencimiento?.getTime() ?? 0) - (a.vencimiento?.getTime() ?? 0))[0];
+    if (!cubre) {
+      return {
+        documentoId: null, tipo: "art", nombre: "Cobertura ART", label: "Cobertura ART", vencimiento: null, estado: "falta", dias: null, url: null,
+        nota: "No figura en ninguna nómina de ART cargada", href: "/admin/documentos",
+      };
+    }
+    const { estado, dias } = estadoVencimiento(cubre.vencimiento, "art", ahora);
+    return { documentoId: cubre.id, tipo: "art", nombre: cubre.nombre, label: "Cobertura ART", vencimiento: cubre.vencimiento, estado, dias, url: cubre.url, href: "/admin/documentos" };
+  }
 
   const choferes = empleados.map((e) =>
     contar({
       entidad: "chofer",
       id: e.id,
       nombre: `${e.apellido ? `${e.apellido}, ` : ""}${e.nombre}`,
-      items: armarItems(e.documentos, OBLIGATORIOS.chofer),
+      items: ordenarItems([...armarItems(e.documentos, OBLIGATORIOS.chofer).filter((i) => i.tipo !== "art"), itemART(e)]),
     })
   );
   const vehs = vehiculos.map((v) =>
@@ -91,12 +168,23 @@ export async function resumenVencimientos() {
       id: v.id,
       nombre: `${v.patente} · ${v.tipo} ${v.marca} ${v.modelo}`.trim(),
       // Los obligatorios de vehículo aplican a camiones/semis; acoplados y chasis también llevan VTV y seguro.
-      items: armarItems(v.documentos, OBLIGATORIOS.vehiculo),
+      items: ordenarItems([...armarItems(v.documentos, OBLIGATORIOS.vehiculo), ...[itemTPR(v)].filter((i): i is ItemVencimiento => !!i)]),
     })
   );
 
-  const todos = [...choferes, ...vehs];
+  const empresa = contar({
+    entidad: "empresa",
+    id: "empresa",
+    nombre: "Oro Blanco (empresa)",
+    items: ordenarItems([
+      ...armarItems(docsEmpresa.filter((d) => d.tipo !== "f931"), OBLIGATORIOS_EMPRESA.filter((t) => t !== "f931")),
+      itemF931(docsEmpresa, ahora),
+    ]).map((i) => ({ ...i, href: i.href ?? "/admin/documentos" })),
+  });
+
+  const todos = [...choferes, ...vehs, empresa];
   return {
+    empresa,
     choferes,
     vehiculos: vehs,
     vencidos: todos.reduce((s, g) => s + g.vencidos, 0),

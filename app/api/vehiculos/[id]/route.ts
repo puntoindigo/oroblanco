@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseKm } from "@/lib/mantenimiento-calculo";
+import { ESTADOS_TPR } from "@/lib/constants";
 import { logBorrado } from "@/lib/auditoria";
 import { borrarArchivoBlob } from "@/lib/eir";
 
@@ -14,7 +15,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = await req.json();
 
-  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual } = body;
+  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr } = body;
   const data: Record<string, unknown> = {};
   if (patente !== undefined) data.patente = patente.toUpperCase().replace(/\s/g, "");
   if (marca !== undefined) data.marca = marca;
@@ -25,6 +26,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (chasis !== undefined) data.chasis = chasis || null;
   if (ciaSeguro !== undefined) data.ciaSeguro = ciaSeguro || null;
   if (activo !== undefined) data.activo = activo;
+  if (tpr !== undefined) {
+    if (tpr && !ESTADOS_TPR[tpr]) return NextResponse.json({ error: "Estado TPR inválido" }, { status: 400 });
+    data.tpr = tpr || null;
+  }
   if (kmActual !== undefined) {
     const km = parseKm(kmActual);
     if (km === undefined) return NextResponse.json({ error: "Km actual inválido (entero positivo)" }, { status: 400 });

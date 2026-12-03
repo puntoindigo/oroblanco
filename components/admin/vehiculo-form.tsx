@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { TIPOS_VEHICULO } from "@/lib/constants";
+import { ESTADOS_TPR, TIPOS_VEHICULO } from "@/lib/constants";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton } from "@/components/ui/action";
 import { CheckField, Field, FormActions, FormMessage, FormSection, Input, Select } from "@/components/ui/form";
@@ -19,6 +19,7 @@ type VehiculoFormData = {
   ciaSeguro?: string | null;
   kmActual?: number | null;
   activo?: boolean;
+  tpr?: string | null;
 };
 
 export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData }) {
@@ -36,6 +37,7 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
     ciaSeguro: vehiculo?.ciaSeguro ?? "",
     kmActual: vehiculo?.kmActual?.toString() ?? "",
     activo: vehiculo?.activo ?? true,
+    tpr: vehiculo?.tpr ?? "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -117,6 +119,15 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
               className="self-end"
             />
           )}
+        </FormSection>
+
+        <FormSection title="Terminal TPR" description="Si entra a la terminal, tiene que estar dado de alta y con la documentación aprobada en DocUX.">
+          <Field label="Estado en TPR" span="full">
+            <Select value={form.tpr} onChange={(e) => setForm({ ...form, tpr: e.target.value })}>
+              <option value="">— Sin indicar —</option>
+              {Object.entries(ESTADOS_TPR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </Select>
+          </Field>
         </FormSection>
 
         <FormSection title="Seguro y datos técnicos">

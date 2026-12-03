@@ -28,6 +28,7 @@ type Vehiculo = {
   anio: number | null; tipo: string; activo: boolean;
   motor?: string | null; chasis?: string | null; ciaSeguro?: string | null;
   seguro?: EstadoSeguro;
+  tpr?: string | null;
 };
 
 type Columna = "patente" | "marca" | "anio" | "tipo" | "seguro" | "compania" | "activo";
@@ -91,6 +92,7 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
   const [seguro, setSeguro] = useState("");
   const [estado, setEstado] = useState("");
   const [tipo, setTipo] = useState("");
+  const [tpr, setTpr] = useState("");
   const [orden, setOrden] = useState<{ col: Columna; dir: "asc" | "desc" }>({ col: "patente", dir: "asc" });
 
   // Opciones de compañía agrupando variantes del mismo nombre; se muestra la más larga.
@@ -115,6 +117,7 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
       if (estado === "activo" && !v.activo) return false;
       if (estado === "inactivo" && v.activo) return false;
       if (tipo && v.tipo !== tipo) return false;
+      if (tpr === "_sin" ? !!v.tpr : tpr && v.tpr !== tpr) return false;
       return true;
     });
     const signo = orden.dir === "asc" ? 1 : -1;
@@ -124,7 +127,7 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
       const r = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "es", { numeric: true });
       return r * signo || a.patente.localeCompare(b.patente);
     });
-  }, [vehiculos, q, compania, seguro, estado, tipo, orden]);
+  }, [vehiculos, q, compania, seguro, estado, tipo, tpr, orden]);
 
   const listItems = useMemo(
     () => visibles.map((v) => ({ id: v.id, href: `/admin/vehiculos/${v.id}/editar` })),
@@ -133,9 +136,9 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
   useKeyboardList(listItems, "/admin/vehiculos");
   const { activeId } = useAdminKeyboardContext();
 
-  const hayFiltros = !!(q || compania || seguro || estado || tipo);
+  const hayFiltros = !!(q || compania || seguro || estado || tipo || tpr);
   function limpiar() {
-    setQ(""); setCompania(""); setSeguro(""); setEstado(""); setTipo("");
+    setQ(""); setCompania(""); setSeguro(""); setEstado(""); setTipo(""); setTpr("");
   }
 
   function ordenarPor(col: Columna) {
@@ -174,7 +177,7 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
         />
       ) : (
         <>
-          <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
+          <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))_auto]">
             <div className="relative sm:col-span-2 lg:col-span-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-acero" aria-hidden />
               <Input
@@ -207,6 +210,14 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
             <Select value={tipo} onChange={(e) => setTipo(e.target.value)} aria-label="Tipo de vehículo">
               <option value="">Todos los tipos</option>
               {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+            </Select>
+            <Select value={tpr} onChange={(e) => setTpr(e.target.value)} aria-label="Estado en TPR">
+              <option value="">TPR: todos</option>
+              <option value="habilitado">Habilitado</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="no_registrado">Falta alta</option>
+              <option value="no_va">No entra a TPR</option>
+              <option value="_sin">Sin indicar</option>
             </Select>
             {hayFiltros && (
               <button type="button" onClick={limpiar} className="inline-flex items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold text-acero hover:text-navy">
@@ -249,6 +260,11 @@ export default function VehiculosClient({ vehiculos: initial }: { vehiculos: Veh
                     <tr key={v.id} className={rowCls(activeId === v.id, !v.activo ? "opacity-60" : undefined)}>
                       <td className="px-4 py-3 font-mono font-semibold text-navy">
                         <Link href={href} className="hover:underline">{v.patente}</Link>
+                        {v.tpr !== "habilitado" && v.tpr !== "no_va" && (
+                          <span className={cn("block font-sans text-[10px] font-semibold", v.tpr ? "text-amber-700" : "text-acero")}>
+                            {v.tpr === "pendiente" ? "TPR: pendiente" : v.tpr === "no_registrado" ? "TPR: falta alta" : "TPR: sin indicar"}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-navy">
                         {v.marca} {v.modelo}
