@@ -6,6 +6,7 @@ import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import LiquidacionAcciones from "./acciones";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ const PRINT_CSS = `
 }`;
 
 export default async function LiquidacionPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireSession();
   const { id } = await params;
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) notFound();
 

@@ -9,10 +9,12 @@ import { ActionLink } from "@/components/ui/action";
 import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls, tdCls } from "@/components/ui/table-shell";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function CuentaClientePage({ params }: { params: Promise<{ clienteId: string }> }) {
+  await requireSession();
   const { clienteId } = await params;
   if (!/^[a-z0-9]{10,40}$/i.test(clienteId)) notFound();
   const d = await detalleCuenta(clienteId);

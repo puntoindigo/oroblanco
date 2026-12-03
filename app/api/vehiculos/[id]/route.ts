@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { parseKm } from "@/lib/mantenimiento-calculo";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -11,7 +12,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = await req.json();
 
-  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo } = body;
+  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual } = body;
   const data: Record<string, unknown> = {};
   if (patente !== undefined) data.patente = patente.toUpperCase().replace(/\s/g, "");
   if (marca !== undefined) data.marca = marca;
@@ -22,6 +23,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (chasis !== undefined) data.chasis = chasis || null;
   if (ciaSeguro !== undefined) data.ciaSeguro = ciaSeguro || null;
   if (activo !== undefined) data.activo = activo;
+  if (kmActual !== undefined) {
+    const km = parseKm(kmActual);
+    if (km === undefined) return NextResponse.json({ error: "Km actual inválido (entero positivo)" }, { status: 400 });
+    data.kmActual = km;
+  }
 
   const updated = await prisma.vehiculo.update({ where: { id }, data });
   return NextResponse.json(updated);

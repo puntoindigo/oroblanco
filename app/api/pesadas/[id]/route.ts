@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { esNoEncontrado, logBorrado } from "@/lib/auditoria";
 import { completarVgmViaje, dataPesadaDesdeBody } from "@/lib/pesada";
 import { vincularVehiculo } from "@/lib/vinculos";
 
@@ -49,6 +50,12 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { id } = await params;
-  await prisma.ticketPesada.delete({ where: { id } }).catch(() => null);
+  try {
+    await prisma.ticketPesada.delete({ where: { id } });
+  } catch (e) {
+    if (esNoEncontrado(e)) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+    throw e;
+  }
+  logBorrado("pesada", id, session.email);
   return NextResponse.json({ ok: true });
 }

@@ -9,6 +9,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls, tdCls } from "@/components/ui/table-shell";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ function ahoraAR() {
 }
 
 export default async function LiquidacionesPage() {
+  await requireSession();
   const liquidaciones = await prisma.liquidacion.findMany({
     include: { empleado: { select: { nombre: true, apellido: true } } },
     orderBy: { createdAt: "desc" },

@@ -10,19 +10,26 @@ import { Panel, PanelHeader } from "@/components/ui/panel";
 import { actionClass } from "@/components/ui/action";
 import { EmptyState, LoadingState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
+import { Pill } from "@/components/ui/pill";
+import { etiquetaVinculoGasto, motivoBloqueoGasto, type VinculosGasto } from "@/lib/gastos";
 
-type Gasto = {
+type Gasto = VinculosGasto & {
   id: string; fecha: string; descripcion: string; monto: number; tipo: string;
   nroComprobante: string | null;
   vehiculo: { patente: string } | null;
   viaje: { origen: string; destino: string; cliente: string } | null;
+  empleado: { id: string; nombre: string; apellido: string | null } | null;
 };
 
 type Vehiculo = { id: string; patente: string; marca: string; modelo: string };
+type Empleado = { id: string; nombre: string; apellido: string | null; activo: boolean };
+
+const nombreEmp = (e: { nombre: string; apellido: string | null }) => [e.nombre, e.apellido].filter(Boolean).join(" ");
 
 export default function GastosPage() {
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
+  const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -34,14 +41,19 @@ export default function GastosPage() {
   const [form, setForm] = useState({
     fecha: hoyDdMm,
     descripcion: "", monto: "", tipo: "OTRO",
-    nroComprobante: "", vehiculoId: "",
+    nroComprobante: "", vehiculoId: "", empleadoId: "",
   });
 
   useEffect(() => {
     Promise.all([
       fetch("/api/gastos").then((r) => r.json()),
       fetch("/api/vehiculos").then((r) => r.json()),
-    ]).then(([g, v]) => { setGastos(g); setVehiculos(v); }).finally(() => setLoading(false));
+      fetch("/api/empleados").then((r) => r.json()),
+    ]).then(([g, v, e]) => {
+      setGastos(g);
+      setVehiculos(v);
+      setEmpleados(Array.isArray(e) ? e.filter((x: Empleado) => x.activo) : []);
+    }).finally(() => setLoading(false));
   }, []);
 
   async function handleAdd(e: React.FormEvent) {
@@ -60,7 +72,7 @@ export default function GastosPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setGastos((prev) => [data, ...prev]);
-      setForm({ fecha: hoyDdMm, descripcion: "", monto: "", tipo: "OTRO", nroComprobante: "", vehiculoId: "" });
+      setForm({ fecha: hoyDdMm, descripcion: "", monto: "", tipo: "OTRO", nroComprobante: "", vehiculoId: "", empleadoId: "" });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error al guardar");
     } finally {
@@ -70,7 +82,12 @@ export default function GastosPage() {
 
   async function deleteGasto(id: string) {
     if (!confirm("¿Eliminar este gasto?")) return;
-    await fetch(`/api/gastos/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/gastos/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "No se pudo borrar el gasto");
+      return;
+    }
     setGastos((prev) => prev.filter((g) => g.id !== id));
   }
 
@@ -128,6 +145,16 @@ export default function GastosPage() {
             <option value="">— Sin vehículo —</option>
             {vehiculos.map((v) => <option key={v.id} value={v.id}>{v.patente} · {v.marca} {v.modelo}</option>)}
           </select>
+          <select
+            value={form.empleadoId}
+            onChange={(e) => setForm({ ...form, empleadoId: e.target.value })}
+            aria-label="Empleado (adelanto/viático)"
+            title="Si es un adelanto o viático, se sugiere descontarlo en la liquidación del empleado"
+            className={iCls}
+          >
+            <option value="">— Empleado (adelanto/viático) —</option>
+            {empleados.map((e) => <option key={e.id} value={e.id}>{nombreEmp(e)}</option>)}
+          </select>
         </div>
         {error && <p className="text-red-500 text-xs mt-2">{error}</p>}
         <button type="submit" disabled={adding} className={actionClass("primary", "md", "mt-3 w-full sm:w-auto")}>
@@ -144,7 +171,7 @@ export default function GastosPage() {
       ) : (
         <TableShell>
             <table className={tableCls}>
-              <TableHead headers={["Fecha", "Descripción", "Tipo", "Monto", "Vehículo", "Comprobante", ""]} />
+              <TableHead headers={["Fecha", "Descripción", "Tipo", "Monto", "Vehículo", "Empleado", "Comprobante", "Vínculo", ""]} />
               <tbody className={tbodyCls}>
                 {gastos.map((g) => (
                   <tr key={g.id} className={rowCls(activeId === g.id)}>
@@ -157,9 +184,26 @@ export default function GastosPage() {
                       ${g.monto.toLocaleString("es-AR")}
                     </td>
                     <td className="px-4 py-3 text-xs text-acero font-mono">{g.vehiculo?.patente ?? "—"}</td>
+                    <td className="px-4 py-3 text-xs text-acero">{g.empleado ? nombreEmp(g.empleado) : "—"}</td>
                     <td className="px-4 py-3 text-xs text-acero">{g.nroComprobante ?? "—"}</td>
                     <td className="px-4 py-3">
-                      <button onClick={() => deleteGasto(g.id)} className="text-xs text-red-400 hover:text-red-600">Borrar</button>
+                      {etiquetaVinculoGasto(g) ? (
+                        <Pill tone="info" title={motivoBloqueoGasto(g) ?? undefined}>{etiquetaVinculoGasto(g)}</Pill>
+                      ) : g.empleado ? (
+                        <Pill tone="warning">Adelanto pendiente</Pill>
+                      ) : (
+                        <span className="text-xs text-acero">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <button
+                        onClick={() => deleteGasto(g.id)}
+                        disabled={!!motivoBloqueoGasto(g)}
+                        title={motivoBloqueoGasto(g) ?? "Borrar gasto"}
+                        className="text-xs text-red-400 hover:text-red-600 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:text-gray-300"
+                      >
+                        Borrar
+                      </button>
                     </td>
                   </tr>
                 ))}

@@ -10,10 +10,12 @@ import { Pill } from "@/components/ui/pill";
 import { FormMessage } from "@/components/ui/form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { flotaYPersonal, viajesParaEir } from "../viajes-opts";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function EirDetallePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireSession();
   const { id } = await params;
   const eir = await prisma.eIR.findUnique({
     where: { id },

@@ -8,7 +8,7 @@ import { ActionButton, actionClass } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableShell, tableCls, tbodyCls, tdCls, thCls, theadRowCls, rowCls } from "@/components/ui/table-shell";
-import { calcularLiquidacion, MODOS_LIQUIDACION, type ModoLiquidacion } from "@/lib/liquidacion-calculo";
+import { calcularLiquidacion, MODOS_LIQUIDACION, sumarAdelantos, type ModoLiquidacion } from "@/lib/liquidacion-calculo";
 import { ESTADO_VIAJE_LABELS } from "@/lib/constants";
 
 type Chofer = { id: string; nombre: string; legajo: string | null };
@@ -24,6 +24,7 @@ type ViajeDisp = {
   precioConIva: boolean;
   precioNeto: number;
 };
+type AdelantoDisp = { id: string; fecha: string; descripcion: string; monto: number };
 
 const pesos = (n: number) => `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fechaCorta = (s: string) => new Date(s).toLocaleDateString("es-AR", { timeZone: "UTC" });
@@ -43,6 +44,8 @@ export default function NuevaLiquidacionClient({ choferes }: { choferes: Chofer[
   const [hasta, setHasta] = useState(inicial.hasta);
   const [viajes, setViajes] = useState<ViajeDisp[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [adelantosDisp, setAdelantosDisp] = useState<AdelantoDisp[]>([]);
+  const [selAdel, setSelAdel] = useState<Set<string>>(new Set());
   const [buscando, setBuscando] = useState(false);
   const [modo, setModo] = useState<ModoLiquidacion>("por_viaje");
   const [montoPorViaje, setMontoPorViaje] = useState("");
@@ -58,11 +61,22 @@ export default function NuevaLiquidacionClient({ choferes }: { choferes: Chofer[
     setBuscando(true);
     try {
       const qs = new URLSearchParams({ empleadoId, desde, hasta });
-      const res = await fetch(`/api/liquidaciones/viajes-disponibles?${qs}`);
+      const [res, resAd] = await Promise.all([
+        fetch(`/api/liquidaciones/viajes-disponibles?${qs}`),
+        fetch(`/api/liquidaciones/adelantos-disponibles?${qs}`),
+      ]);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Error al buscar viajes");
+      const ad = await resAd.json().catch(() => []);
+      if (!resAd.ok) throw new Error(ad.error || "Error al buscar adelantos");
       setViajes(data);
       setSel(new Set((data as ViajeDisp[]).map((v) => v.id)));
+      // Sugerencia: todos los gastos del empleado en el período sin descontar. El monto es editable.
+      const lista = ad as AdelantoDisp[];
+      setAdelantosDisp(lista);
+      setSelAdel(new Set(lista.map((g) => g.id)));
+      const suma = sumarAdelantos(lista);
+      setAdelantos(suma ? String(suma) : "");
     } catch (err) {
       setViajes(null);
       setError(err instanceof Error ? err.message : "Error al buscar viajes");
@@ -91,6 +105,15 @@ export default function NuevaLiquidacionClient({ choferes }: { choferes: Chofer[
   }, [seleccionados, modo, montoPorViaje, porcentaje, adelantos]);
   const importePorId = new Map(preview.r?.detalle.map((d) => [d.id, d.importe]) ?? []);
 
+  function toggleAdelanto(id: string) {
+    const n = new Set(selAdel);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setSelAdel(n);
+    const suma = sumarAdelantos(adelantosDisp.filter((g) => n.has(g.id)));
+    setAdelantos(suma ? String(suma) : "");
+  }
+
   function toggle(id: string) {
     setSel((s) => {
       const n = new Set(s);
@@ -112,6 +135,7 @@ export default function NuevaLiquidacionClient({ choferes }: { choferes: Chofer[
           desde,
           hasta,
           viajeIds: [...sel],
+          adelantoGastoIds: [...selAdel],
           modo,
           montoPorViaje,
           porcentaje,
@@ -140,6 +164,8 @@ export default function NuevaLiquidacionClient({ choferes }: { choferes: Chofer[
                 onChange={(e) => {
                   setEmpleadoId(e.target.value);
                   setViajes(null);
+                  setAdelantosDisp([]);
+                  setSelAdel(new Set());
                 }}
                 required
                 className={iCls}
@@ -260,6 +286,32 @@ export default function NuevaLiquidacionClient({ choferes }: { choferes: Chofer[
                   <input value={notas} maxLength={2000} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" className={iCls} />
                 </Campo>
               </div>
+
+              {adelantosDisp.length > 0 && (
+                <div className="mt-4 rounded-lg border border-navy/10 p-3">
+                  <p className="mb-2 text-xs text-acero">
+                    Adelantos / viáticos del chofer en el período sin descontar. Los marcados se suman al campo
+                    &quot;Adelantos&quot; (podés ajustar el monto) y quedan registrados como descontados en esta liquidación.
+                  </p>
+                  <ul className="space-y-1 text-sm">
+                    {adelantosDisp.map((g) => (
+                      <li key={g.id}>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selAdel.has(g.id)}
+                            onChange={() => toggleAdelanto(g.id)}
+                            className="size-4 accent-[#C9A84C]"
+                          />
+                          <span className="text-xs text-acero">{fechaCorta(g.fecha)}</span>
+                          <span className="text-navy">{g.descripcion}</span>
+                          <span className="ml-auto font-semibold text-navy">{pesos(g.monto)}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <dl className="mt-4 grid grid-cols-3 gap-3 rounded-lg bg-blanco p-3 text-sm">
                 <div>

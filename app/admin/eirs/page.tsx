@@ -9,6 +9,7 @@ import { ActionLink, actionClass } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function EirsPage({
 }: {
   searchParams: Promise<{ revisado?: string; q?: string }>;
 }) {
+  await requireSession();
   const sp = await searchParams;
   const soloSinRevisar = sp.revisado === "false";
   const q = (sp.q ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);

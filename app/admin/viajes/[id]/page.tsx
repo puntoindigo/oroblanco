@@ -13,12 +13,14 @@ import { ActionLink } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { fechaAR } from "@/lib/imagen-cliente";
+import { requireSession } from "@/lib/require-session";
 
 export default async function EditarViajePage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireSession();
   const { id } = await params;
   const [viaje, vehiculos, facturasVinculadas, facturasDisponibles, eirs, pesadas] = await Promise.all([
     prisma.viaje.findUnique({ where: { id }, include: { clienteRel: { select: { nombre: true, empresa: true } } } }),

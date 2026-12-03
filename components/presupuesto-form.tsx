@@ -39,7 +39,17 @@ export default function PresupuestoForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (!res.ok) throw new Error("Error al enviar");
+      if (!res.ok) {
+        // 400 (dato inválido) y 429 (demasiados envíos) traen un mensaje para mostrar.
+        const j = (await res.json().catch(() => null)) as { error?: string } | null;
+        setState("error");
+        setErrorMsg(
+          (res.status === 400 || res.status === 429) && j?.error
+            ? j.error
+            : "Hubo un problema. Por favor intentá de nuevo o escribinos por WhatsApp."
+        );
+        return;
+      }
       setState("success");
       form.reset();
     } catch {

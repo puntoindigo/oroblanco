@@ -5,12 +5,14 @@ import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ActionLink } from "@/components/ui/action";
 import MantenimientoClient, { type VehiculoFlota } from "./mantenimiento-client";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 export default async function MantenimientoPage() {
+  await requireSession();
   const flota = await flotaConMantenimiento();
 
   const datos: VehiculoFlota[] = flota.map((v) => ({

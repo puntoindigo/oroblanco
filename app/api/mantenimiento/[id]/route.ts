@@ -19,7 +19,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if ("error" in v) return NextResponse.json({ error: v.error }, { status: 400 });
   const e = v.ok;
 
-  const actual = await prisma.mantenimiento.findUnique({ where: { id }, select: { id: true, gastoId: true } });
+  const actual = await prisma.mantenimiento.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      gastoId: true,
+      gasto: { select: { fecha: true, descripcion: true, monto: true, tipo: true, vehiculoId: true, factura: { select: { id: true } } } },
+    },
+  });
   if (!actual) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   if (actual.gastoId && !(e.costo != null && e.costo > 0)) {
     return NextResponse.json({ error: "Tiene un gasto vinculado: el costo es obligatorio" }, { status: 400 });
@@ -27,17 +34,39 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const vehiculo = await prisma.vehiculo.findUnique({ where: { id: e.vehiculoId }, select: { kmActual: true } });
   if (!vehiculo) return NextResponse.json({ error: "Camión no encontrado" }, { status: 404 });
 
+  const datosGasto = {
+    fecha: e.fecha,
+    descripcion: descripcionGasto(e.tipo, e.proveedor),
+    monto: e.costo ?? 0,
+    tipo: TIPO_GASTO_DE[e.tipo],
+    vehiculoId: e.vehiculoId,
+  };
+  // Gasto conciliado con una factura recibida: no se pisa. Si la edición no cambia nada del gasto
+  // (p. ej. solo notas o próximo service) se guarda el mantenimiento sin tocarlo; si lo cambia, 409.
+  const gastoConciliado = !!actual.gasto?.factura;
+  if (gastoConciliado && actual.gasto) {
+    const g = actual.gasto;
+    const cambia =
+      g.fecha.getTime() !== datosGasto.fecha.getTime() ||
+      g.descripcion !== datosGasto.descripcion ||
+      g.monto !== datosGasto.monto ||
+      g.tipo !== datosGasto.tipo ||
+      g.vehiculoId !== datosGasto.vehiculoId;
+    if (cambia) {
+      return NextResponse.json(
+        {
+          error:
+            "El gasto vinculado está conciliado con una factura recibida: no se pueden cambiar fecha, tipo, proveedor, costo ni camión. Desconcilialo primero.",
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   const actualizado = await prisma.$transaction(async (tx) => {
     let gastoId = actual.gastoId;
-    const datosGasto = {
-      fecha: e.fecha,
-      descripcion: descripcionGasto(e.tipo, e.proveedor),
-      monto: e.costo ?? 0,
-      tipo: TIPO_GASTO_DE[e.tipo],
-      vehiculoId: e.vehiculoId,
-    };
     if (gastoId) {
-      await tx.gasto.update({ where: { id: gastoId }, data: datosGasto });
+      if (!gastoConciliado) await tx.gasto.update({ where: { id: gastoId }, data: datosGasto });
     } else if (e.registrarGasto) {
       gastoId = (await tx.gasto.create({ data: datosGasto })).id;
     }
@@ -73,8 +102,20 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   if (!ID_RE.test(id)) return NextResponse.json({ error: "id inválido" }, { status: 400 });
   const borrarGasto = req.nextUrl.searchParams.get("borrarGasto") === "1";
 
-  const actual = await prisma.mantenimiento.findUnique({ where: { id }, select: { gastoId: true } });
+  const actual = await prisma.mantenimiento.findUnique({
+    where: { id },
+    select: { gastoId: true, gasto: { select: { factura: { select: { id: true } } } } },
+  });
   if (!actual) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+  if (borrarGasto && actual.gasto?.factura) {
+    return NextResponse.json(
+      {
+        error:
+          "El gasto vinculado está conciliado con una factura recibida: no se puede borrar. Borrá el mantenimiento conservando el gasto, o desconcilialo primero.",
+      },
+      { status: 409 }
+    );
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.mantenimiento.delete({ where: { id } });

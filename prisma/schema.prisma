@@ -68,6 +68,7 @@ model Empleado {
   documentos    Documento[]
   eirs          EIR[]
   liquidaciones Liquidacion[]
+  gastos        Gasto[] // adelantos / viáticos cargados al empleado
 }
 
 model Vehiculo {
@@ -122,6 +123,8 @@ model Viaje {
   documentos     Documento[]
   utmSource      String?
   utmCampaign    String?
+  origenIpHash   String? // sha256 (con sal) de la IP del formulario público, para el límite anti-spam; nunca la IP en claro
+  respondidoAt   DateTime? // primera cotización / respuesta al presupuesto (métrica de tiempo de respuesta)
   // Contenedor / puerto (TPR)
   contenedorNum  String?
   tipoContenedor String? // HK40, 20DV, 40HC, etc.
@@ -142,6 +145,8 @@ model Viaje {
   liquidacion    Liquidacion?      @relation(fields: [liquidacionId], references: [id], onDelete: SetNull)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
+
+  @@index([createdAt])
 }
 
 model Gasto {
@@ -158,8 +163,16 @@ model Gasto {
   proveedorCuit  String? // CUIT del proveedor (se completa al conciliar con una factura recibida)
   factura        Factura? // factura recibida conciliada con este gasto
   mantenimiento  Mantenimiento? // mantenimiento de flota registrado también como gasto
-  liquidacion    Liquidacion? // pago de una liquidación de chofer
+  liquidacion    Liquidacion?   @relation("LiquidacionGastoPago") // pago de una liquidación de chofer
+  // Adelanto / viático entregado a un empleado; se sugiere descontarlo en su próxima liquidación.
+  empleadoId     String?
+  empleado       Empleado?      @relation(fields: [empleadoId], references: [id], onDelete: SetNull)
+  // Liquidación en la que este gasto ya se descontó como adelanto (null = todavía no descontado).
+  liquidacionAdelantoId String?
+  liquidacionAdelanto   Liquidacion? @relation("LiquidacionAdelantos", fields: [liquidacionAdelantoId], references: [id], onDelete: SetNull)
   createdAt      DateTime       @default(now())
+
+  @@index([empleadoId, fecha])
 }
 
 model Factura {
@@ -377,7 +390,8 @@ model Liquidacion {
   estado         String    @default("borrador") // borrador | pagada
   fechaPago      DateTime?
   gastoId        String?   @unique // gasto SUELDO creado al marcarla pagada
-  gasto          Gasto?    @relation(fields: [gastoId], references: [id], onDelete: SetNull)
+  gasto          Gasto?    @relation("LiquidacionGastoPago", fields: [gastoId], references: [id], onDelete: SetNull)
+  adelantosGastos Gasto[]  @relation("LiquidacionAdelantos") // gastos descontados como adelantos
   notas          String?
   detalle        Json? // foto por viaje al liquidar: [{ id, fecha, origen, destino, contenedorNum, precioNeto, importe }]
   viajes         Viaje[]
@@ -385,4 +399,23 @@ model Liquidacion {
   updatedAt      DateTime  @updatedAt
 
   @@index([empleadoId, desde])
+}
+
+// Tarifario para sugerir precio a los presupuestos (lib/tarifas.ts). Campos opcionales = comodín.
+model Tarifa {
+  id             String    @id @default(cuid())
+  origen         String
+  destino        String
+  tipoContenedor String? // 20DV, 40DV, 40HC… (null = cualquiera)
+  tipoCarga      String? // null = cualquiera
+  precio         Float
+  precioConIva   Boolean   @default(false)
+  vigenteDesde   DateTime
+  vigenteHasta   DateTime?
+  notas          String?
+  activo         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([activo, vigenteDesde])
 }

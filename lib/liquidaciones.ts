@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import {
+  avisoRecalculo,
   calcularLiquidacion,
   ESTADOS_LIQUIDABLES,
   rangoPeriodo,
@@ -59,6 +60,20 @@ export async function viajesDisponibles(empleadoId: string, desde: Date, hasta: 
     },
     select: SELECT_VIAJE,
     orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
+  });
+}
+
+/** Filtro de gastos del empleado en el período que todavía no se descontaron como adelanto. */
+function filtroAdelantosLibres(empleadoId: string, desde: Date, hasta: Date): Prisma.GastoWhereInput {
+  return { empleadoId, liquidacionAdelantoId: null, liquidacion: null, mantenimiento: null, factura: null, fecha: rangoPeriodo(desde, hasta) };
+}
+
+/** Adelantos/viáticos del empleado en el período sin descontar: se sugieren al armar la liquidación. */
+export async function adelantosDisponibles(empleadoId: string, desde: Date, hasta: Date) {
+  return prisma.gasto.findMany({
+    where: filtroAdelantosLibres(empleadoId, desde, hasta),
+    select: { id: true, fecha: true, descripcion: true, monto: true, tipo: true },
+    orderBy: { fecha: "asc" },
   });
 }
 
@@ -146,6 +161,17 @@ export async function crearLiquidacion(e: EntradaLiquidacion) {
       data: { liquidacionId: liq.id },
     });
     if (upd.count !== e.viajeIds.length) throw new ErrorLiquidacion("Algún viaje ya fue liquidado en otra liquidación");
+
+    // Adelantos elegidos: se marcan como descontados acá (mismo criterio que la sugerencia). El monto
+    // descontado es el que confirmó el usuario (puede ajustarlo), no necesariamente la suma.
+    if (e.adelantoGastoIds.length > 0) {
+      const ad = await tx.gasto.updateMany({
+        where: { id: { in: e.adelantoGastoIds }, ...filtroAdelantosLibres(e.empleadoId, e.desde, e.hasta) },
+        data: { liquidacionAdelantoId: liq.id },
+      });
+      if (ad.count !== e.adelantoGastoIds.length)
+        throw new ErrorLiquidacion("Algún adelanto ya fue descontado, es de otro empleado o está fuera del período");
+    }
     return liq;
   });
 }
@@ -194,12 +220,17 @@ export async function borrarLiquidacion(id: string) {
     if (!liq) throw new ErrorLiquidacion("Liquidación no encontrada", 404);
     if (liq.estado !== "borrador") throw new ErrorLiquidacion("Una liquidación pagada no se puede borrar");
     await tx.viaje.updateMany({ where: { liquidacionId: id }, data: { liquidacionId: null } });
+    await tx.gasto.updateMany({ where: { liquidacionAdelantoId: id }, data: { liquidacionAdelantoId: null } });
     const del = await tx.liquidacion.deleteMany({ where: { id, estado: "borrador" } });
     if (del.count !== 1) throw new ErrorLiquidacion("La liquidación cambió de estado");
   });
 }
 
-/** Marca la liquidación como pagada y registra el Gasto (tipo SUELDO) por el total. */
+/**
+ * Marca la liquidación como pagada y registra el Gasto (tipo SUELDO) por el total. Antes de pagar
+ * recalcula, dentro de la transacción, con los precios actuales de sus viajes y los mismos parámetros
+ * del borrador, y guarda el detalle actualizado. Si el total cambió, paga el nuevo y devuelve `aviso`.
+ */
 export async function pagarLiquidacion(id: string, fechaPago: Date) {
   return prisma.$transaction(async (tx) => {
     const liq = await tx.liquidacion.findUnique({
@@ -209,24 +240,53 @@ export async function pagarLiquidacion(id: string, fechaPago: Date) {
     if (!liq) throw new ErrorLiquidacion("Liquidación no encontrada", 404);
     if (liq.estado !== "borrador") throw new ErrorLiquidacion("La liquidación ya está pagada");
 
+    const viajes = await tx.viaje.findMany({
+      where: { liquidacionId: id },
+      select: SELECT_VIAJE,
+      orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
+    });
+    let armado;
+    try {
+      armado = armarDetalle(viajes, {
+        modo: liq.modo as ParamsLiquidacion["modo"],
+        montoPorViaje: liq.montoPorViaje,
+        porcentaje: liq.porcentaje,
+        adelantos: liq.adelantos,
+      });
+    } catch (err) {
+      throw new ErrorLiquidacion(
+        `No se puede pagar: al recalcular con los precios actuales ${err instanceof Error ? err.message.toLowerCase() : "el cálculo es inválido"}. Ajustá el borrador.`
+      );
+    }
+    const { calc, detalle } = armado;
+    const aviso = avisoRecalculo(liq.total, calc.total);
+
     const marca = await tx.liquidacion.updateMany({
       where: { id, estado: "borrador" },
-      data: { estado: "pagada", fechaPago },
+      data: {
+        estado: "pagada",
+        fechaPago,
+        cantidadViajes: calc.cantidadViajes,
+        subtotal: calc.subtotal,
+        adelantos: calc.adelantos,
+        total: calc.total,
+        detalle: detalle as unknown as Prisma.InputJsonValue,
+      },
     });
     if (marca.count !== 1) throw new ErrorLiquidacion("La liquidación ya está pagada");
 
-    if (liq.total > 0) {
+    if (calc.total > 0) {
       const f = (d: Date) => d.toLocaleDateString("es-AR", { timeZone: "UTC" });
       const gasto = await tx.gasto.create({
         data: {
           fecha: fechaPago,
           descripcion: `Liquidación chofer ${nombreEmpleado(liq.empleado)} (${f(liq.desde)} – ${f(liq.hasta)})`.slice(0, 300),
-          monto: liq.total,
+          monto: calc.total,
           tipo: "SUELDO",
         },
       });
       await tx.liquidacion.update({ where: { id }, data: { gastoId: gasto.id } });
     }
-    return tx.liquidacion.findUnique({ where: { id } });
+    return { liquidacion: await tx.liquidacion.findUnique({ where: { id } }), aviso };
   });
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { esNoEncontrado, logBorrado } from "@/lib/auditoria";
 import { parseFechaDoc } from "@/lib/vencimientos";
 import { borrarArchivoBlob } from "@/lib/eir";
 
@@ -33,7 +34,14 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { id } = await params;
-  const doc = await prisma.documento.delete({ where: { id } }).catch(() => null);
-  if (doc?.archivoUrl) await borrarArchivoBlob(doc.archivoUrl, "documentos");
+  let doc;
+  try {
+    doc = await prisma.documento.delete({ where: { id } });
+  } catch (e) {
+    if (esNoEncontrado(e)) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
+    throw e;
+  }
+  logBorrado("documento", id, session.email);
+  if (doc.archivoUrl) await borrarArchivoBlob(doc.archivoUrl, "documentos");
   return NextResponse.json({ ok: true });
 }

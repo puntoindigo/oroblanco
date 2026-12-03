@@ -30,14 +30,14 @@ export default function LiquidacionAcciones(p: Props) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
 
-  async function llamar(url: string, init: RequestInit, despues?: () => void) {
+  async function llamar(url: string, init: RequestInit, despues?: (data: { aviso?: string | null }) => void) {
     setOcupado(true);
     setError("");
     try {
       const res = await fetch(url, { ...init, headers: { "Content-Type": "application/json" } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Error");
-      if (despues) despues();
+      if (despues) despues(data);
       else router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
@@ -109,8 +109,11 @@ export default function LiquidacionAcciones(p: Props) {
           disabled={ocupado}
           className={actionClass("primary", "md")}
           onClick={() => {
-            if (!confirm("¿Marcar como pagada? Se registra un gasto de sueldos por el total y ya no se podrá editar.")) return;
-            llamar(`/api/liquidaciones/${p.id}/pagar`, { method: "POST", body: JSON.stringify({ fecha: fechaPago }) });
+            if (!confirm("¿Marcar como pagada? Se recalcula con los precios actuales de los viajes, se registra un gasto de sueldos por el total y ya no se podrá editar.")) return;
+            llamar(`/api/liquidaciones/${p.id}/pagar`, { method: "POST", body: JSON.stringify({ fecha: fechaPago }) }, (data) => {
+              if (data.aviso) alert(data.aviso);
+              router.refresh();
+            });
           }}
         >
           Marcar pagada

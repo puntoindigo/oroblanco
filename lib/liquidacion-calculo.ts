@@ -69,6 +69,26 @@ export function calcularLiquidacion(viajes: ViajeLiquidable[], p: ParamsLiquidac
   return { detalle, cantidadViajes: viajes.length, subtotal, adelantos: ad, total };
 }
 
+/** Suma de adelantos sugeridos (gastos del empleado aún no descontados), redondeada. */
+export function sumarAdelantos(gastos: { monto: number }[]): number {
+  return redondear(gastos.reduce((s, g) => s + (Number.isFinite(g.monto) && g.monto > 0 ? g.monto : 0), 0));
+}
+
+const pesosAR = (n: number) => `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Aviso cuando al pagar el total recalculado con los precios actuales difiere del borrador
+ * (p. ej. se corrigió el precio de un viaje después de armarla). null si no cambió.
+ */
+export function avisoRecalculo(totalBorrador: number, totalNuevo: number): string | null {
+  const dif = redondear(totalNuevo - totalBorrador);
+  if (Math.abs(dif) < 0.01) return null;
+  return (
+    `El total cambió al recalcular con los precios actuales de los viajes: ${pesosAR(totalBorrador)} → ${pesosAR(totalNuevo)} ` +
+    `(${dif > 0 ? "+" : "−"}${pesosAR(Math.abs(dif))}). Se registró el pago por el nuevo total.`
+  );
+}
+
 // ── Validación de entradas (servidor)
 
 /** "YYYY-MM-DD" → Date a las 00:00 UTC (así guarda fechas el admin). null si es inválida. */
@@ -106,6 +126,8 @@ export type EntradaLiquidacion = {
   desde: Date;
   hasta: Date;
   viajeIds: string[];
+  /** Gastos del empleado (adelantos/viáticos) que se marcan como descontados en esta liquidación. */
+  adelantoGastoIds: string[];
   params: Required<ParamsLiquidacion>;
   notas: string | null;
 };
@@ -147,11 +169,14 @@ export function validarEntradaLiquidacion(body: unknown): { error: string } | { 
   if (!Array.isArray(b.viajeIds) || b.viajeIds.length === 0) return { error: "Elegí al menos un viaje" };
   if (b.viajeIds.length > MAX_VIAJES || !b.viajeIds.every(esId)) return { error: "Lista de viajes inválida" };
   const viajeIds = [...new Set(b.viajeIds as string[])];
+  const ag = b.adelantoGastoIds ?? [];
+  if (!Array.isArray(ag) || ag.length > MAX_VIAJES || !ag.every(esId)) return { error: "Lista de adelantos inválida" };
+  const adelantoGastoIds = [...new Set(ag as string[])];
   const p = validarParams(b);
   if ("error" in p) return p;
   const notas = textoOpcional(b.notas, 2000);
   if (notas === undefined) return { error: "Notas inválidas" };
-  return { ok: { empleadoId: b.empleadoId, desde, hasta, viajeIds, params: p.params, notas } };
+  return { ok: { empleadoId: b.empleadoId, desde, hasta, viajeIds, adelantoGastoIds, params: p.params, notas } };
 }
 
 export { esId };

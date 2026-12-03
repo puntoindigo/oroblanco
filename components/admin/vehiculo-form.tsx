@@ -17,6 +17,7 @@ type VehiculoFormData = {
   motor?: string | null;
   chasis?: string | null;
   ciaSeguro?: string | null;
+  kmActual?: number | null;
   activo?: boolean;
 };
 
@@ -33,6 +34,7 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
     motor: vehiculo?.motor ?? "",
     chasis: vehiculo?.chasis ?? "",
     ciaSeguro: vehiculo?.ciaSeguro ?? "",
+    kmActual: vehiculo?.kmActual?.toString() ?? "",
     activo: vehiculo?.activo ?? true,
   });
   const [saving, setSaving] = useState(false);
@@ -97,6 +99,13 @@ export default function VehiculoForm({ vehiculo }: { vehiculo?: VehiculoFormData
               value={form.anio}
               onChange={(e) => setForm({ ...form, anio: e.target.value })}
               type="number" inputMode="numeric" placeholder="2020" min={1980} max={2030}
+            />
+          </Field>
+          <Field label="Km actual (odómetro)">
+            <Input
+              value={form.kmActual}
+              onChange={(e) => setForm({ ...form, kmActual: e.target.value.replace(/\D/g, "") })}
+              inputMode="numeric" placeholder="120000"
             />
           </Field>
           {isEdit && (

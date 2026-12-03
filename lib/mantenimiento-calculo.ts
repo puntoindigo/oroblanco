@@ -27,6 +27,13 @@ export const TIPO_GASTO_DE: Record<TipoMantenimiento, "MANTENIMIENTO" | "NEUMATI
 export const ALERTA_DIAS = 15;
 export const ALERTA_KM = 1000;
 export const KM_MAX = 10_000_000;
+/** "" / null → null; entero 0..KM_MAX → número; otro → undefined (inválido). */
+export function parseKm(v: unknown): number | null | undefined {
+  const s = typeof v === "string" ? v.trim().replace(/\./g, "") : v;
+  if (s === "" || s === null || s === undefined) return null;
+  const n = typeof s === "string" ? Number(s) : s;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= KM_MAX ? n : undefined;
+}
 
 export type EstadoProximo = "vencido" | "proximo" | "ok" | "sin_dato";
 

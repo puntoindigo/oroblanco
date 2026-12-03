@@ -9,6 +9,7 @@ import { Panel } from "@/components/ui/panel";
 import { Pill } from "@/components/ui/pill";
 import { actionClass } from "@/components/ui/action";
 import { FormMessage } from "@/components/ui/form";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ function Estado({ ok, texto }: { ok: boolean | null; texto: string }) {
 }
 
 export default async function IntegracionesPage({ searchParams }: { searchParams: Promise<{ ia?: string }> }) {
+  await requireSession();
   const { ia } = await searchParams;
   const aviso = ia ? MENSAJES[ia] : undefined;
 

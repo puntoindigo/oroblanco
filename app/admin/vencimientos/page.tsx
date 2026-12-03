@@ -7,6 +7,7 @@ import { ActionLink } from "@/components/ui/action";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,7 @@ function Seccion({ titulo, grupos, vacio }: { titulo: string; grupos: GrupoVenci
 }
 
 export default async function VencimientosPage() {
+  await requireSession();
   const r = await resumenVencimientos();
   const peso = (g: GrupoVencimiento) => g.vencidos * 1000 + g.faltan * 100 + g.porVencer;
   const ordenar = (gs: GrupoVencimiento[]) => [...gs].sort((a, b) => peso(b) - peso(a));

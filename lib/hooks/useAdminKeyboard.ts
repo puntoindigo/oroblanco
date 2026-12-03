@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 // ── Section key map ─────────────────────────────────────────────────────────
 // Mantener en sincronía con `key` de lib/admin-nav.ts (sidebar y ayuda).
 export const SECTION_KEYS: Record<string, string> = {
+  r: "/admin/presupuestos",
   v: "/admin/viajes",
   c: "/admin/clientes",
   f: "/admin/facturas",

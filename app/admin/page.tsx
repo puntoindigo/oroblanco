@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/require-session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import {
@@ -107,6 +108,7 @@ function AlertaGrupo({
 }
 
 export default async function PanelControl() {
+  await requireSession();
   const [stats, vtos, rent, tarjetas, mant] = await Promise.all([
     getStats(),
     resumenVencimientos().catch(() => null),

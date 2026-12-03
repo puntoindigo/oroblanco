@@ -1,15 +1,18 @@
 // Tests puros (sin red ni base) del cálculo de liquidaciones de choferes y del semáforo de mantenimiento.
 // Uso: npx tsx scripts/test-liquidacion.mts
 import {
+  avisoRecalculo,
   calcularLiquidacion,
   parseFechaDia,
   precioNeto,
   rangoPeriodo,
+  sumarAdelantos,
   validarEntradaLiquidacion,
   validarParams,
 } from "../lib/liquidacion-calculo";
 import {
   estadoProximo,
+  parseKm,
   pendientesPorTipo,
   validarEntradaMantenimiento,
 } from "../lib/mantenimiento-calculo";
@@ -94,6 +97,38 @@ ok("error" in validarEntradaLiquidacion(null), "body null → error");
 const vp = validarParams({ modo: "porcentaje", porcentaje: "12,5", montoPorViaje: "999" });
 ok("params" in vp && vp.params.porcentaje === 12.5 && vp.params.montoPorViaje === null, "% con coma decimal y descarta monto fijo");
 ok("error" in validarParams({ modo: "porcentaje", porcentaje: "" }), "% vacío → error");
+
+// ── Adelantos sugeridos (gastos del empleado sin descontar)
+ok("ok" in v1 && v1.ok.adelantoGastoIds.length === 0, "sin adelantoGastoIds → lista vacía");
+const va = validarEntradaLiquidacion({ ...base, adelantoGastoIds: ["g1", "g2", "g1"] });
+ok("ok" in va && va.ok.adelantoGastoIds.join(",") === "g1,g2", "adelantoGastoIds deduplicados");
+ok("error" in validarEntradaLiquidacion({ ...base, adelantoGastoIds: "g1" }), "adelantoGastoIds no array → error");
+ok("error" in validarEntradaLiquidacion({ ...base, adelantoGastoIds: ["a b"] }), "adelantoGastoIds con id raro → error");
+ok(sumarAdelantos([{ monto: 10_000.105 }, { monto: 5_000 }, { monto: -3 }, { monto: NaN }]) === 15_000.11, "suma de adelantos redondea e ignora inválidos");
+ok(sumarAdelantos([]) === 0, "sin adelantos = 0");
+
+// ── Pagar recalcula: aviso si el total cambió respecto del borrador
+ok(avisoRecalculo(100_000, 100_000) === null, "mismo total → sin aviso");
+ok(avisoRecalculo(100_000, 100_000.004) === null, "diferencia de redondeo → sin aviso");
+const aviso = avisoRecalculo(100_000, 110_000);
+ok(!!aviso && aviso.includes("+") && aviso.includes("nuevo total"), "total mayor → aviso con diferencia positiva");
+ok((avisoRecalculo(100_000, 90_000) ?? "").includes("−"), "total menor → aviso con diferencia negativa");
+// Escenario: borrador con precio viejo, se corrige el precio de un viaje antes de pagar.
+const borrador = calcularLiquidacion([{ id: "a", precio: 121_000, precioConIva: true }], { modo: "porcentaje", porcentaje: 10, adelantos: 1_000 });
+const alPagar = calcularLiquidacion([{ id: "a", precio: 242_000, precioConIva: true }], { modo: "porcentaje", porcentaje: 10, adelantos: 1_000 });
+ok(borrador.total === 9_000 && alPagar.total === 19_000, "recalcular con precio actual cambia el total");
+ok(!!avisoRecalculo(borrador.total, alPagar.total), "y genera aviso");
+lanza(
+  () => calcularLiquidacion([{ id: "a", precio: 12_100, precioConIva: true }], { modo: "porcentaje", porcentaje: 10, adelantos: 5_000 }),
+  /adelantos superan/,
+  "si al bajar el precio los adelantos superan el monto, no se puede pagar"
+);
+
+// ── Km actual del vehículo
+ok(parseKm("") === null && parseKm(null) === null && parseKm(undefined) === null, "km vacío → null");
+ok(parseKm("120.000") === 120_000 && parseKm(" 5 ") === 5 && parseKm(0) === 0, "km con separador de miles / espacios");
+ok(parseKm("12,5") === undefined && parseKm(-1) === undefined && parseKm("abc") === undefined, "km inválido");
+ok(parseKm(20_000_000) === undefined, "km por encima del máximo");
 
 // ── Mantenimiento: semáforo
 const hoy = new Date("2026-12-03T15:00:00Z");

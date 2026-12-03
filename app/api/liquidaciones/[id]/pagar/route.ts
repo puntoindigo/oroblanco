@@ -5,7 +5,10 @@ import { ErrorLiquidacion, pagarLiquidacion } from "@/lib/liquidaciones";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Marca pagada la liquidación (body opcional { fecha: "YYYY-MM-DD" }) y crea el Gasto SUELDO por el total. */
+/**
+ * Marca pagada la liquidación (body opcional { fecha: "YYYY-MM-DD" }) y crea el Gasto SUELDO por el total,
+ * recalculado con los precios actuales. Si el total difiere del borrador, la respuesta trae `aviso`.
+ */
 export async function POST(req: NextRequest, { params }: Params) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -24,7 +27,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
 
   try {
-    return NextResponse.json(await pagarLiquidacion(id, fecha));
+    const { liquidacion, aviso } = await pagarLiquidacion(id, fecha);
+    return NextResponse.json({ ...liquidacion, aviso });
   } catch (err) {
     if (err instanceof ErrorLiquidacion) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("[liquidaciones] error al pagar", err instanceof Error ? err.message : err);

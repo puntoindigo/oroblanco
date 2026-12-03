@@ -3,10 +3,12 @@ import { Plus } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import EmpleadosTable from "@/components/admin/empleados-table";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function EmpleadosPage() {
+  await requireSession();
   const rawEmpleados = await prisma.empleado.findMany({
     include: {
       _count: { select: { viajes: true, documentos: true } },

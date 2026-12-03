@@ -3,10 +3,12 @@ import { Download, Plus } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import ViajesTable from "@/components/admin/viajes-table";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function ViajesPage() {
+  await requireSession();
   const viajes = await prisma.viaje.findMany({
     select: {
       id: true, estado: true, fecha: true, origen: true, destino: true,

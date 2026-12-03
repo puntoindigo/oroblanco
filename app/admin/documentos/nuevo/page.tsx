@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import DocumentoForm from "@/components/admin/documento-form";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,7 @@ export default async function NuevoDocumentoPage({
 }: {
   searchParams: Promise<{ tipo?: string; empleadoId?: string; vehiculoId?: string }>;
 }) {
+  await requireSession();
   const sp = await searchParams;
   const [empleados, vehiculos] = await Promise.all([
     prisma.empleado.findMany({ where: { activo: true }, select: { id: true, nombre: true, apellido: true }, orderBy: { apellido: "asc" } }),

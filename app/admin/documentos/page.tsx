@@ -4,11 +4,13 @@ import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import DocumentosTable from "@/components/admin/documentos-table";
 import { labelTipo } from "@/lib/vencimientos";
+import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
 
 export default async function DocumentosPage() {
+  await requireSession();
   const rawDocs = await prisma.documento.findMany({
     include: {
       empleado: { select: { nombre: true, apellido: true } },
