@@ -252,23 +252,6 @@ model EIR {
   @@index([contenedorNum])
 }
 
-// Escalas de buques en Terminal Puerto Rosario (scrapeado de TPR Online, público).
-model BuqueTPR {
-  id                 String    @id @default(cuid())
-  escala             Int       @unique
-  nombre             String
-  viaje              String? // voyage, último token de la columna "Viaje"
-  servicio           String?
-  eta                DateTime?
-  ets                DateTime?
-  aperturaStacking   DateTime?
-  cierreStacking     DateTime?
-  vencimientoForzoso DateTime?
-  estado             String // Programado / Operando / Terminado
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-}
-
 // Recorrido GPS del chofer durante un viaje.
 model UbicacionChofer {
   id        String   @id @default(cuid())

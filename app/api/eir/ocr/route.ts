@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { leerFoto, ocrEIR, subirFotoEIR } from "@/lib/eir";
-import { marcarEirRecibido, tokenDeHeader, viajePorToken } from "@/lib/tracking";
+import { leerFoto, ocrEIR, subirFotoEIR, type CamposEIR, type ResultadoOCR } from "@/lib/eir";
+import { ESTADOS_TRACKING_CERRADO, marcarEirRecibido, tokenDeHeader, viajePorToken } from "@/lib/tracking";
 
 export const maxDuration = 120;
 
 /**
  * POST /api/eir/ocr — multipart con campo `foto`.
- * - Admin (cookie de sesión): sube la foto, corre OCR y devuelve los campos para revisar.
- *   No crea el EIR: eso lo hace POST /api/eir después de que el admin confirma.
- * - Chofer (`Authorization: Bearer <trackingToken>`): además crea el EIR ligado a su viaje
- *   (origen "chofer", revisado=false) y pasa el viaje a EIR_RECIBIDO.
+ * - Admin (cookie de sesión), sin `guardar`: sube la foto, corre OCR y devuelve los campos para
+ *   revisar; el EIR lo crea después POST /api/eir.
+ * - Admin con `guardar=1` (carga en lote): además crea el EIR sin revisar. Lo liga al `viajeId`
+ *   del form si viene; si no, al viaje activo con ese número de contenedor (si hay uno solo).
+ * - Chofer (`Authorization: Bearer <trackingToken>`): crea el EIR ligado a su viaje.
+ * En los casos que crean, el viaje pasa a EIR_RECIBIDO.
  */
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -37,31 +40,69 @@ export async function POST(req: NextRequest) {
       return null;
     }),
   ]);
+  const ocrRaw = ocr ? { text: ocr.raw, proveedor: ocr.proveedor ?? null, modelo: ocr.modelo ?? null } : null;
 
-  if (!viajeChofer) {
-    return NextResponse.json({
-      campos: ocr?.campos ?? null,
-      archivoUrl,
-      ocrRaw: ocr ? { text: ocr.raw, proveedor: ocr.proveedor, modelo: ocr.modelo } : null,
-      ocrOk: !!ocr?.campos,
-    });
+  const guardar = viajeChofer || form.get("guardar") === "1";
+  if (!guardar) {
+    return NextResponse.json({ campos: ocr?.campos ?? null, archivoUrl, ocrRaw, ocrOk: !!ocr?.campos });
   }
 
-  // Chofer: si no hay foto guardada ni OCR, no hay nada que registrar.
+  // Sin foto guardada ni datos leídos no hay nada que registrar.
   if (!archivoUrl && !ocr?.campos) {
     return NextResponse.json({ error: "No se pudo procesar la foto. Probá de nuevo." }, { status: 502 });
   }
-  const c = ocr?.campos;
-  // Si el número ya existe (foto repetida), no lo pisamos: queda sin número para que lo revise el admin.
-  const numeroLibre = c?.numeroEIR
-    ? !(await prisma.eIR.findUnique({ where: { numeroEIR: c.numeroEIR }, select: { id: true } }))
+
+  const c = ocr?.campos ?? null;
+  let viajeId: string | null = viajeChofer?.id ?? null;
+  let vinculo: "chofer" | "elegido" | "contenedor" | null = viajeChofer ? "chofer" : null;
+  if (!viajeId) {
+    const elegido = String(form.get("viajeId") ?? "").trim();
+    if (elegido && (await prisma.viaje.findUnique({ where: { id: elegido }, select: { id: true } }))) {
+      viajeId = elegido;
+      vinculo = "elegido";
+    } else if (c?.contenedorNum) {
+      viajeId = await viajeActivoPorContenedor(c.contenedorNum);
+      if (viajeId) vinculo = "contenedor";
+    }
+  }
+
+  const eir = await crearEir(c, ocr, ocrRaw, archivoUrl, {
+    origen: viajeChofer ? "chofer" : "admin",
+    viajeId,
+    contenedorFallback: viajeChofer?.contenedorNum ?? null,
+  });
+  if (viajeId) await marcarEirRecibido(viajeId);
+
+  return NextResponse.json({ ok: true, eir, ocrOk: !!c, vinculo, duplicado: eir.numeroDuplicado });
+}
+
+/** Viaje no cerrado con ese contenedor; solo si hay exactamente uno (si hay varios, no adivina). */
+async function viajeActivoPorContenedor(contenedorNum: string): Promise<string | null> {
+  const viajes = await prisma.viaje.findMany({
+    where: { contenedorNum, estado: { notIn: [...ESTADOS_TRACKING_CERRADO] } },
+    select: { id: true },
+    take: 2,
+  });
+  return viajes.length === 1 ? viajes[0].id : null;
+}
+
+async function crearEir(
+  c: CamposEIR | null,
+  ocr: ResultadoOCR | null,
+  ocrRaw: Prisma.InputJsonObject | null,
+  archivoUrl: string | null,
+  opts: { origen: "admin" | "chofer"; viajeId: string | null; contenedorFallback: string | null }
+) {
+  // Si el número ya existe (foto repetida), no lo pisamos: queda sin número para revisar.
+  const numeroDuplicado = c?.numeroEIR
+    ? !!(await prisma.eIR.findUnique({ where: { numeroEIR: c.numeroEIR }, select: { id: true } }))
     : false;
   const eir = await prisma.eIR.create({
     data: {
-      numeroEIR: numeroLibre ? c!.numeroEIR : null,
+      numeroEIR: c?.numeroEIR && !numeroDuplicado ? c.numeroEIR : null,
       fecha: c?.fecha ? new Date(c.fecha) : new Date(),
       movimiento: c?.movimiento ?? "OTRO",
-      contenedorNum: c?.contenedorNum ?? viajeChofer.contenedorNum ?? null,
+      contenedorNum: c?.contenedorNum ?? opts.contenedorFallback,
       tipoContenedor: c?.tipoContenedor ?? null,
       tara: c?.tara ?? null,
       mgw: c?.mgw ?? null,
@@ -76,13 +117,12 @@ export async function POST(req: NextRequest) {
       camionPatente: c?.camionPatente ?? null,
       choferNombre: c?.choferNombre ?? null,
       archivoUrl,
-      ocrRaw: ocr ? { text: ocr.raw, proveedor: ocr.proveedor ?? null, modelo: ocr.modelo ?? null } : undefined,
-      origen: "chofer",
+      ocrRaw: ocr && ocrRaw ? ocrRaw : undefined,
+      origen: opts.origen,
       revisado: false,
-      viajeId: viajeChofer.id,
+      viajeId: opts.viajeId,
     },
-    select: { id: true, numeroEIR: true, contenedorNum: true, movimiento: true },
+    select: { id: true, numeroEIR: true, contenedorNum: true, movimiento: true, viajeId: true },
   });
-  await marcarEirRecibido(viajeChofer.id);
-  return NextResponse.json({ ok: true, eir, ocrOk: !!c });
+  return { ...eir, numeroDuplicado };
 }

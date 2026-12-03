@@ -14,7 +14,6 @@ export const SECTION_KEYS: Record<string, string> = {
   u: "/admin/usuarios",
   d: "/admin/documentos",
   i: "/admin/eirs",
-  t: "/admin/tpr",
   h: "/admin",
 };
 

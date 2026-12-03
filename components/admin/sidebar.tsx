@@ -11,7 +11,6 @@ const NAV = [
   { href: "/admin/viajes", label: "Viajes", icon: "🚛", key: "V" },
   { href: "/admin/vehiculos", label: "Vehículos", icon: "🚐", key: "Q" },
   { href: "/admin/eirs", label: "EIRs", icon: "📦", key: "I" },
-  { href: "/admin/tpr", label: "Buques TPR", icon: "🚢", key: "T" },
   { href: "/admin/gastos", label: "Gastos", icon: "💸", key: "G" },
   { href: "/admin/facturas", label: "Facturas", icon: "🧾", key: "F" },
   { href: "/admin/clientes", label: "Clientes", icon: "👤", key: "C" },

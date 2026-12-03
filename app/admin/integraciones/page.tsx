@@ -1,4 +1,3 @@
-import { prisma } from "@/lib/prisma";
 import { iaCredenciales, iaWhoami, IA_SECRETO_DB } from "@/lib/ia";
 import { metaSecreto } from "@/lib/config-secreto";
 import { blobConfigurado } from "@/lib/eir";
@@ -28,8 +27,6 @@ export default async function IntegracionesPage({ searchParams }: { searchParams
   const meta = await metaSecreto(IA_SECRETO_DB);
   const conectadoPor = (meta?.meta as { conectadoPor?: string } | null)?.conectadoPor;
 
-  const ultimaSync = await prisma.buqueTPR.aggregate({ _max: { updatedAt: true } }).catch(() => null);
-
   const filas = [
     {
       nombre: "IA (OCR de EIR)",
@@ -54,12 +51,6 @@ export default async function IntegracionesPage({ searchParams }: { searchParams
       nombre: "Fotos de EIR (Vercel Blob privado)",
       detalle: blobConfigurado() ? "Store conectado." : "Falta conectar un Blob store al proyecto en Vercel.",
       ok: blobConfigurado(),
-      accion: null,
-    },
-    {
-      nombre: "Sync automático de buques TPR",
-      detalle: `${process.env.CRON_SECRET ? "Programado cada 6 h." : "Falta CRON_SECRET."} Última sync: ${fechaAR(ultimaSync?._max.updatedAt)}`,
-      ok: !!process.env.CRON_SECRET,
       accion: null,
     },
   ];

@@ -11,7 +11,6 @@ const SHORTCUTS = [
     { keys: ["U"], label: "Usuarios" },
     { keys: ["D"], label: "Documentos" },
     { keys: ["I"], label: "EIRs" },
-    { keys: ["T"], label: "Buques TPR" },
     { keys: ["H"], label: "Panel de control" },
   ]},
   { group: "Listas", items: [

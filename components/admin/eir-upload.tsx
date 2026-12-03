@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MOVIMIENTO_EIR_LABELS, TIPOS_CONTENEDOR, ARMADORES } from "@/lib/constants";
 import { achicarFoto, isoALocalAR } from "@/lib/imagen-cliente";
+import EirLote from "@/components/admin/eir-lote";
 
 export type ViajeOpt = { id: string; label: string };
 
@@ -41,6 +42,23 @@ export default function EirUpload({ viajes, viajeIdInicial }: { viajes: ViajeOpt
   const [valores, setValores] = useState<EirValores | null>(null);
   const [extra, setExtra] = useState<{ archivoUrl: string | null; ocrRaw: unknown } | null>(null);
   const [aviso, setAviso] = useState("");
+  const [lote, setLote] = useState<File[] | null>(null);
+
+  function onArchivos(list: FileList | null) {
+    const files = list ? [...list] : [];
+    if (files.length === 0) return;
+    if (files.length === 1) return void onFoto(files[0]);
+    setValores(null);
+    setLote(files);
+  }
+
+  if (lote) {
+    return (
+      <div className="max-w-4xl">
+        <EirLote files={lote} viajeId={viajeIdInicial} onCerrar={() => setLote(null)} />
+      </div>
+    );
+  }
 
   async function onFoto(file: File | undefined) {
     if (!file) return;
@@ -71,18 +89,35 @@ export default function EirUpload({ viajes, viajeIdInicial }: { viajes: ViajeOpt
     <div className="space-y-6 max-w-4xl">
       <div className="bg-white rounded-xl border border-gray-100 p-6">
         <label className={labelCls}>Foto del EIR</label>
+        <p className="text-xs text-[#4A5568] mt-1">
+          Una foto: revisás los datos antes de guardar. Varias: se guardan todas como “sin revisar” y se
+          vinculan solas al viaje con el mismo contenedor.
+        </p>
         <div className="mt-2 flex flex-col sm:flex-row gap-4 items-start">
-          <label className="cursor-pointer bg-[#C9A84C] text-[#0F1A2E] font-bold px-5 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors">
-            {procesando ? "Leyendo EIR…" : preview ? "Cambiar foto" : "📷 Subir / sacar foto"}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              className="hidden"
-              disabled={procesando}
-              onChange={(e) => onFoto(e.target.files?.[0])}
-            />
-          </label>
+          <div className="flex flex-wrap gap-2">
+            <label className="cursor-pointer bg-[#C9A84C] text-[#0F1A2E] font-bold px-5 py-2.5 rounded text-sm hover:bg-[#E8C96A] transition-colors">
+              {procesando ? "Leyendo EIR…" : preview ? "📷 Otra foto" : "📷 Sacar foto"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                className="hidden"
+                disabled={procesando}
+                onChange={(e) => onArchivos(e.target.files)}
+              />
+            </label>
+            <label className="cursor-pointer border border-[#C9A84C] text-[#0F1A2E] font-semibold px-5 py-2.5 rounded text-sm hover:bg-[#C9A84C]/10 transition-colors">
+              🗂️ Subir varias fotos
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="hidden"
+                disabled={procesando}
+                onChange={(e) => onArchivos(e.target.files)}
+              />
+            </label>
+          </div>
           {preview && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt="EIR" className="max-h-64 rounded border border-gray-100" />

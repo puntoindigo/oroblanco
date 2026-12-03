@@ -15,9 +15,9 @@ export default async function NuevoEirPage({
   return (
     <div className="p-6 sm:p-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#0F1A2E]">Cargar EIR</h1>
+        <h1 className="text-2xl font-bold text-[#0F1A2E]">Cargar EIRs</h1>
         <p className="text-[#4A5568] text-sm mt-1">
-          Subí la foto del EIR: los datos se leen automáticamente y los revisás antes de guardar.
+          Subí una foto o un lote: los datos se leen automáticamente con IA.
         </p>
       </div>
       <EirUpload viajes={viajes} viajeIdInicial={viajeIdInicial} />
