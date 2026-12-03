@@ -85,6 +85,7 @@ model Vehiculo {
   motor          String?
   chasis         String?
   ciaSeguro      String?
+  seguroPagoHasta DateTime? // pago del seguro confirmado a mano hasta esta fecha (si no hay recibo cargado)
   tpr            String? // estado en TPR (DocUX): habilitado | pendiente | no_registrado | no_va
   activo         Boolean         @default(true)
   kmActual       Int? // odómetro conocido (se actualiza al cargar un mantenimiento con km mayor)

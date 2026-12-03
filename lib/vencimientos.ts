@@ -13,7 +13,9 @@ export type TipoDocumento = {
 
 export const TIPOS_DOCUMENTO: Record<string, TipoDocumento> = {
   vtv: { label: "VTV", aplica: "vehiculo", alertaDias: 30 },
-  seguro_vehiculo: { label: "Seguro vehículo", aplica: "vehiculo", alertaDias: 30 },
+  seguro_vehiculo: { label: "Seguro vehículo (póliza)", aplica: "vehiculo", alertaDias: 30 },
+  // Recibo / comprobante de pago de la cuota del seguro: su vencimiento es hasta cuándo cubre lo pagado.
+  pago_seguro: { label: "Pago del seguro", aplica: "vehiculo", alertaDias: 7 },
   habilitacion_municipal: { label: "Habilitación municipal", aplica: "vehiculo", alertaDias: 30 },
   matafuego: { label: "Matafuego", aplica: "vehiculo", alertaDias: 30 },
   cedula: { label: "Cédula verde/azul", aplica: "vehiculo", alertaDias: 30 },

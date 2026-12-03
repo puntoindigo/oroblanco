@@ -20,9 +20,11 @@ const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success"
   por_vencer: { txt: "Por vencer", tone: "warning" },
   vencido: { txt: "Vencido", tone: "danger" },
   sin_seguro: { txt: "Sin póliza", tone: "danger" },
+  sin_pago: { txt: "Falta pago", tone: "danger" },
+  impago: { txt: "Pago vencido", tone: "danger" },
 };
 // Para ordenar por seguro: primero lo que necesita atención.
-const SEGURO_ORDEN: Record<EstadoSeguro["estado"], number> = { sin_seguro: 0, vencido: 1, por_vencer: 2, al_dia: 3 };
+const SEGURO_ORDEN: Record<EstadoSeguro["estado"], number> = { sin_seguro: 0, vencido: 1, impago: 2, sin_pago: 3, por_vencer: 4, al_dia: 5 };
 
 type Vehiculo = {
   id: string; patente: string; marca: string; modelo: string;
@@ -228,6 +230,8 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
               <option value="por_vencer">Por vencer</option>
               <option value="vencido">Vencido</option>
               <option value="sin_seguro">Sin póliza</option>
+              <option value="sin_pago">Falta comprobante de pago</option>
+              <option value="impago">Pago vencido</option>
             </Select>
             <Select value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Estado del vehículo">
               <option value="">Activos e inactivos</option>
@@ -315,7 +319,13 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
                       <td className="hidden px-4 py-3 text-xs text-acero md:table-cell">{v.tipo}</td>
                       <td className="px-4 py-3 text-xs">
                         {v.seguro && (
-                          <Pill tone={SEGURO_PILL[v.seguro.estado].tone} title={v.seguro.vence ? `Cubierto hasta ${fecha(v.seguro.vence)}` : undefined}>
+                          <Pill
+                            tone={SEGURO_PILL[v.seguro.estado].tone}
+                            title={[
+                              v.seguro.vence && `Póliza hasta ${fecha(v.seguro.vence)}`,
+                              v.seguro.pagoHasta ? `Pagado hasta ${fecha(v.seguro.pagoHasta)}${v.seguro.pagoManual ? " (confirmado a mano)" : ""}` : "Sin comprobante de pago",
+                            ].filter(Boolean).join(" · ")}
+                          >
                             {SEGURO_PILL[v.seguro.estado].txt}
                             {v.seguro.vence && ` · ${fecha(v.seguro.vence)}`}
                           </Pill>

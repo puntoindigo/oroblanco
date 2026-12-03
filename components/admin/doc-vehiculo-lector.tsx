@@ -27,7 +27,7 @@ const MAX_ARCHIVO = 4 * 1024 * 1024;
 const TIPOS_DOC_VEHICULO = Object.entries(TIPOS_DOCUMENTO).filter(([, t]) => t.aplica === "vehiculo" || t.aplica === "ambos");
 const TIPO_POR_CLASE: Record<ClaseDocVehiculo, string> = {
   poliza_seguro: "seguro_vehiculo",
-  recibo_seguro: "seguro_vehiculo",
+  recibo_seguro: "pago_seguro",
   vtv: "vtv",
   cedula: "cedula",
   otro: "otro",
@@ -271,16 +271,19 @@ export default function DocVehiculoLector({
         <Field label="Nombre" required>
           <Input value={doc.nombre} onChange={(e) => setDoc({ ...doc, nombre: e.target.value })} required maxLength={200} />
         </Field>
-        <Field label={tipo === "seguro_vehiculo" ? "Compañía de seguro" : "Emisor"} required={tipo === "seguro_vehiculo"}>
+        <Field label={tipo === "seguro_vehiculo" || tipo === "pago_seguro" ? "Compañía de seguro" : "Emisor"} required={tipo === "seguro_vehiculo"}>
           <Input value={doc.emisor} onChange={(e) => setDoc({ ...doc, emisor: e.target.value })} required={tipo === "seguro_vehiculo"} maxLength={120} />
         </Field>
         <Field label={tipo === "seguro_vehiculo" ? "N° de póliza" : "Número"}>
           <Input value={doc.numero} onChange={(e) => setDoc({ ...doc, numero: e.target.value })} maxLength={60} />
         </Field>
-        <Field label={c?.clase === "recibo_seguro" ? "Fecha de pago" : "Fecha de emisión"}>
+        <Field label={tipo === "pago_seguro" ? "Fecha de pago" : "Fecha de emisión"}>
           <Input type="date" value={doc.fecha} onChange={(e) => setDoc({ ...doc, fecha: e.target.value })} />
         </Field>
-        <Field label={tipo === "seguro_vehiculo" ? "Cubierto hasta" : "Vencimiento"} required={requiereVto}>
+        <Field
+          label={tipo === "seguro_vehiculo" ? "Cubierto hasta" : tipo === "pago_seguro" ? "Lo pagado cubre hasta (próxima cuota)" : "Vencimiento"}
+          required={requiereVto}
+        >
           <Input type="date" value={doc.vencimiento} onChange={(e) => setDoc({ ...doc, vencimiento: e.target.value })} required={requiereVto} />
         </Field>
         <Field label="Monto pagado">

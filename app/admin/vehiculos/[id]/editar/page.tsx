@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import VehiculoForm from "@/components/admin/vehiculo-form";
 import BorrarVehiculo from "./borrar-vehiculo";
 import EstadoTpr from "./estado-tpr";
+import PagoSeguro from "./pago-seguro";
 import DocVehiculoLector from "@/components/admin/doc-vehiculo-lector";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
@@ -37,21 +38,25 @@ export default async function EditarVehiculoPage({ params }: Props) {
   const sync = await ultimoSyncDocux();
   const enDocux = sync?.detalle[normalizarPatente(vehiculo.patente) ?? vehiculo.patente] ?? null;
   const { documentos, choferes, eirs, ...datos } = vehiculo;
-  const seguro = estadoSeguro(documentos, vehiculo.ciaSeguro);
+  const seguro = estadoSeguro(documentos, vehiculo.ciaSeguro, vehiculo.seguroPagoHasta);
   const faltan = OBLIGATORIOS.vehiculo.filter((t) => !documentos.some((d) => d.tipo === t));
 
-  const SeguroIcon = seguro.estado === "al_dia" ? ShieldCheck : seguro.estado === "por_vencer" ? ShieldAlert : ShieldX;
+  const SeguroIcon = seguro.estado === "al_dia" ? ShieldCheck : seguro.estado === "por_vencer" || seguro.estado === "sin_pago" ? ShieldAlert : ShieldX;
   const seguroCls = {
     al_dia: "border-green-200 bg-green-50 text-green-800",
     por_vencer: "border-amber-200 bg-amber-50 text-amber-800",
     vencido: "border-red-200 bg-red-50 text-red-700",
     sin_seguro: "border-red-200 bg-red-50 text-red-700",
+    sin_pago: "border-amber-200 bg-amber-50 text-amber-800",
+    impago: "border-red-200 bg-red-50 text-red-700",
   }[seguro.estado];
   const seguroTxt = {
     al_dia: "Seguro al día",
     por_vencer: "Seguro por vencer",
     vencido: "Seguro vencido",
     sin_seguro: "Sin póliza cargada",
+    sin_pago: "Póliza vigente, falta el comprobante de pago",
+    impago: "Pago del seguro vencido",
   }[seguro.estado];
 
   return (
@@ -72,8 +77,14 @@ export default async function EditarVehiculoPage({ params }: Props) {
               <p className="font-semibold">{seguroTxt}</p>
               <p className="text-xs opacity-90">
                 {seguro.compania ? `Compañía: ${seguro.compania}` : "Compañía sin cargar"}
-                {seguro.vence && ` · cubierto hasta ${fechaCorta(seguro.vence)} (${textoDias(seguro.dias)})`}
+                {seguro.vence && ` · póliza hasta ${fechaCorta(seguro.vence)} (${textoDias(seguro.dias)})`}
               </p>
+              <p className="text-xs opacity-90">
+                {seguro.pagoHasta
+                  ? `Pagado hasta ${fechaCorta(seguro.pagoHasta)} (${textoDias(seguro.pagoDias)})${seguro.pagoManual ? " · confirmado a mano" : " · según el último recibo"}`
+                  : "Sin recibo de pago cargado ni fecha confirmada."}
+              </p>
+              <PagoSeguro id={vehiculo.id} confirmadoHasta={vehiculo.seguroPagoHasta?.toISOString().slice(0, 10) ?? null} />
               {seguro.companiaPoliza && (
                 <p className="mt-1 text-xs font-medium text-amber-800">
                   Ojo: la última póliza/recibo cargado es de {seguro.companiaPoliza}. Corregí la compañía en el

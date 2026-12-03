@@ -1,6 +1,10 @@
 import { prisma } from "./prisma";
 import { estadoVencimiento, OBLIGATORIOS, TIPOS_DOCUMENTO, type EstadoVto } from "./vencimientos";
 import { ESTADOS_TPR } from "./constants";
+import { estadoSeguro } from "./documento-vehiculo";
+import { ultimoSyncDocux, type DocumentoDocux } from "./docux";
+
+const DOCUX_URL = "https://docs.tpr.com.ar/gestion-documentacion";
 
 export type ItemVencimiento = {
   documentoId: string | null; // null = falta cargar
@@ -13,6 +17,7 @@ export type ItemVencimiento = {
   label?: string; // para ítems que no son un tipo de documento (p. ej. "Habilitación TPR")
   nota?: string; // detalle en lugar de la fecha
   href?: string; // a dónde lleva "Cargar / Resolver"
+  etiqueta?: string; // texto de la pastilla en lugar del estado genérico (p. ej. "Pendiente en TPR")
 };
 
 export type GrupoVencimiento = {
@@ -113,10 +118,48 @@ function itemTPR(v: { id: string; tpr: string | null }): ItemVencimiento | null 
   return { ...base, estado: "falta", nota: "Indicá en la ficha si entra a TPR y su estado" };
 }
 
+/** Pago del seguro: último recibo (pago_seguro) o fecha confirmada a mano en la ficha. */
+function itemPagoSeguro(
+  v: { id: string; seguroPagoHasta: Date | null; documentos: (DocVto & { fecha: Date | null })[] },
+  ahora: Date
+): ItemVencimiento {
+  const s = estadoSeguro(v.documentos, null, v.seguroPagoHasta, ahora);
+  const base = { documentoId: null, tipo: "pago_seguro", nombre: "Pago del seguro", label: "Pago del seguro", url: null, href: `/admin/vehiculos/${v.id}/editar` };
+  if (!s.pagoHasta) {
+    return { ...base, vencimiento: null, dias: null, estado: "falta", nota: "Subí el recibo o confirmá el pago en la ficha" };
+  }
+  const { estado, dias } = estadoVencimiento(s.pagoHasta, "pago_seguro", ahora);
+  return {
+    ...base,
+    vencimiento: new Date(s.pagoHasta),
+    estado,
+    dias,
+    nota: `Pagado hasta ${new Date(s.pagoHasta).toLocaleDateString("es-AR", { timeZone: "UTC" })} · ${s.pagoManual ? "confirmado a mano" : "según recibo"}`,
+  };
+}
+
+/** Un documento de TPR (DocUX) como ítem de Vencimientos: lo que TPR tiene aprobado, pendiente o vencido. */
+function itemDocux(d: DocumentoDocux, n: number, ahora: Date): ItemVencimiento {
+  const base = { documentoId: null, tipo: `tpr-docux-${n}`, nombre: d.doc, label: `TPR · ${d.doc}`, url: null, href: DOCUX_URL };
+  const vto = d.vence ? new Date(`${d.vence}T00:00:00Z`) : null;
+  if (d.aprobado) {
+    const { estado, dias } = estadoVencimiento(vto, "credencial_tpr", ahora);
+    return { ...base, vencimiento: vto, estado: vto ? estado : "vigente", dias, etiqueta: estado === "vencido" ? "Vencido en TPR" : undefined };
+  }
+  return {
+    ...base,
+    vencimiento: vto,
+    dias: null,
+    estado: "falta",
+    etiqueta: `${d.estado} en TPR`,
+    nota: d.motivo ? `Motivo: ${d.motivo}` : "Hay que cargarlo o esperar la aprobación en DocUX",
+  };
+}
+
 /** Estado de la documentación de todos los choferes y vehículos activos. */
 export async function resumenVencimientos() {
   const ahora = new Date();
-  const [empleados, vehiculos, docsEmpresa, arts] = await Promise.all([
+  const [empleados, vehiculos, docsEmpresa, arts, docux] = await Promise.all([
     prisma.empleado.findMany({
       where: { activo: true },
       select: { id: true, nombre: true, apellido: true, cuit: true, documentos: { select: SELECT_DOC } },
@@ -124,7 +167,10 @@ export async function resumenVencimientos() {
     }),
     prisma.vehiculo.findMany({
       where: { activo: true },
-      select: { id: true, patente: true, marca: true, modelo: true, tipo: true, tpr: true, documentos: { select: SELECT_DOC } },
+      select: {
+        id: true, patente: true, marca: true, modelo: true, tipo: true, tpr: true, seguroPagoHasta: true,
+        documentos: { select: { ...SELECT_DOC, fecha: true, emisor: true } },
+      },
       orderBy: { patente: "asc" },
     }),
     // Documentos de la empresa: sin vehículo ni empleado.
@@ -137,7 +183,10 @@ export async function resumenVencimientos() {
       where: { tipo: "art" },
       select: { ...SELECT_DOC, textoBusqueda: true, empleadoId: true },
     }),
+    ultimoSyncDocux(),
   ]);
+  const docsTpr = (docux?.documentos ?? []).map((d, n) => ({ d, item: itemDocux(d, n, ahora) }));
+  const tprDe = (f: (d: DocumentoDocux) => boolean) => docsTpr.filter((x) => f(x.d)).map((x) => x.item);
 
   // Cobertura ART por chofer: la del propio legajo o una nómina que lo nombre; manda la de vencimiento más lejano.
   function itemART(e: (typeof empleados)[number]): ItemVencimiento {
@@ -159,7 +208,11 @@ export async function resumenVencimientos() {
       entidad: "chofer",
       id: e.id,
       nombre: `${e.apellido ? `${e.apellido}, ` : ""}${e.nombre}`,
-      items: ordenarItems([...armarItems(e.documentos, OBLIGATORIOS.chofer).filter((i) => i.tipo !== "art"), itemART(e)]),
+      items: ordenarItems([
+        ...armarItems(e.documentos, OBLIGATORIOS.chofer).filter((i) => i.tipo !== "art"),
+        itemART(e),
+        ...tprDe((d) => d.ambito === "persona" && d.empleadoId === e.id),
+      ]),
     })
   );
   const vehs = vehiculos.map((v) =>
@@ -168,7 +221,21 @@ export async function resumenVencimientos() {
       id: v.id,
       nombre: `${v.patente} · ${v.tipo} ${v.marca} ${v.modelo}`.trim(),
       // Los obligatorios de vehículo aplican a camiones/semis; acoplados y chasis también llevan VTV y seguro.
-      items: ordenarItems([...armarItems(v.documentos, OBLIGATORIOS.vehiculo), ...[itemTPR(v)].filter((i): i is ItemVencimiento => !!i)]),
+      items: ordenarItems([
+        ...armarItems(v.documentos.filter((d) => d.tipo !== "pago_seguro"), OBLIGATORIOS.vehiculo),
+        itemPagoSeguro(v, ahora),
+        ...[itemTPR(v)].filter((i): i is ItemVencimiento => !!i),
+      ]),
+    })
+  );
+
+  // Personas que DocUX tiene en la nómina de Oro Blanco pero que no se reconocen en Empleados.
+  const sinLegajo = [...new Set(docsTpr.filter((x) => x.d.ambito === "persona" && !x.d.empleadoId).map((x) => x.d.ente))].map((ente) =>
+    contar({
+      entidad: "chofer",
+      id: `docux:${ente}`,
+      nombre: `${ente} (en TPR, sin legajo en el admin)`,
+      items: ordenarItems(tprDe((d) => d.ambito === "persona" && !d.empleadoId && d.ente === ente)),
     })
   );
 
@@ -179,13 +246,15 @@ export async function resumenVencimientos() {
     items: ordenarItems([
       ...armarItems(docsEmpresa.filter((d) => d.tipo !== "f931"), OBLIGATORIOS_EMPRESA.filter((t) => t !== "f931")),
       itemF931(docsEmpresa, ahora),
+      ...tprDe((d) => d.ambito === "empresa"),
     ]).map((i) => ({ ...i, href: i.href ?? "/admin/documentos" })),
   });
 
-  const todos = [...choferes, ...vehs, empresa];
+  const todos = [...choferes, ...sinLegajo, ...vehs, empresa];
   return {
     empresa,
-    choferes,
+    choferes: [...choferes, ...sinLegajo],
+    docuxFecha: docux?.documentos ? docux.fecha : null,
     vehiculos: vehs,
     vencidos: todos.reduce((s, g) => s + g.vencidos, 0),
     porVencer: todos.reduce((s, g) => s + g.porVencer, 0),

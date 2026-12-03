@@ -5,6 +5,7 @@ import { parseKm } from "@/lib/mantenimiento-calculo";
 import { ESTADOS_TPR } from "@/lib/constants";
 import { logBorrado } from "@/lib/auditoria";
 import { borrarArchivoBlob } from "@/lib/eir";
+import { parseFechaDoc } from "@/lib/vencimientos";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -15,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = await req.json();
 
-  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr } = body;
+  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr, seguroPagoHasta } = body;
   const data: Record<string, unknown> = {};
   if (patente !== undefined) data.patente = patente.toUpperCase().replace(/\s/g, "");
   if (marca !== undefined) data.marca = marca;
@@ -29,6 +30,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (tpr !== undefined) {
     if (tpr && !ESTADOS_TPR[tpr]) return NextResponse.json({ error: "Estado TPR inválido" }, { status: 400 });
     data.tpr = tpr || null;
+  }
+  if (seguroPagoHasta !== undefined) {
+    // Pago del seguro confirmado a mano (sin recibo cargado): "YYYY-MM-DD", o vacío para borrarlo.
+    const f = parseFechaDoc(seguroPagoHasta);
+    if (f === "invalida") return NextResponse.json({ error: "Fecha de pago inválida" }, { status: 400 });
+    data.seguroPagoHasta = f;
   }
   if (kmActual !== undefined) {
     const km = parseKm(kmActual);

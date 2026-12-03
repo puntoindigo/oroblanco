@@ -31,7 +31,7 @@ export type CamposDocVehiculo = {
 /** Tipo de Documento (TIPOS_DOCUMENTO) que corresponde a lo leído. */
 export const TIPO_POR_CLASE: Record<ClaseDocVehiculo, string> = {
   poliza_seguro: "seguro_vehiculo",
-  recibo_seguro: "seguro_vehiculo",
+  recibo_seguro: "pago_seguro",
   vtv: "vtv",
   cedula: "cedula",
   otro: "otro",
@@ -46,7 +46,7 @@ Devolvé SOLO un objeto JSON (sin texto alrededor) con estas claves; usá null s
   "compania": nombre de la aseguradora o del organismo emisor,
   "numero": número de póliza (o de certificado/recibo si no hay póliza),
   "vigenciaDesde": "YYYY-MM-DD" inicio de vigencia/cobertura,
-  "vigenciaHasta": "YYYY-MM-DD" fin de vigencia/cobertura o vencimiento (en un recibo: hasta cuándo cubre lo pagado),
+  "vigenciaHasta": "YYYY-MM-DD" fin de vigencia/cobertura o vencimiento (en un recibo o comprobante de pago: hasta cuándo cubre lo pagado, es decir el vencimiento de la próxima cuota o el fin del período pagado),
   "fechaEmision": "YYYY-MM-DD" fecha de emisión (en un recibo, fecha de pago),
   "monto": importe total pagado o premio, como número sin separador de miles,
   "cobertura": tipo de cobertura (p. ej. "Responsabilidad civil", "Terceros completo"),
@@ -116,48 +116,92 @@ export async function leerDocVehiculo(archivo: Buffer, mediaType: string) {
   return { campos: parsearDocVehiculo(r.raw), ...r };
 }
 
+export type EstadoPagoSeguro = "al_dia" | "por_vencer" | "vencido" | "sin_pago";
+
 export type EstadoSeguro = {
-  estado: "al_dia" | "por_vencer" | "vencido" | "sin_seguro";
+  /**
+   * Al día = póliza vigente Y pago al día (recibo cargado o fecha confirmada a mano).
+   * sin_pago: póliza vigente pero ningún pago registrado; impago: el último pago ya no cubre hoy.
+   */
+  estado: "al_dia" | "por_vencer" | "vencido" | "sin_seguro" | "sin_pago" | "impago";
   /** La compañía del vehículo (campo "Compañía de seguro" de la ficha); si está vacío, la de la póliza. */
   compania: string | null;
-  /** Compañía según la última póliza/recibo cargado, si difiere de `compania` (para avisar). */
+  /** Compañía según la última póliza cargada, si difiere de `compania` (para avisar). */
   companiaPoliza: string | null;
-  vence: string | null; // ISO
+  vence: string | null; // ISO: fin de vigencia de la póliza
   dias: number | null;
+  pago: EstadoPagoSeguro;
+  pagoHasta: string | null; // ISO: hasta cuándo cubre lo pagado
+  pagoDias: number | null;
+  /** El pago al día sale de la fecha confirmada a mano (no de un recibo). */
+  pagoManual: boolean;
 };
 
+type DocSeguro = { tipo: string; vencimiento: Date | string | null; fecha?: Date | string | null; emisor?: string | null };
+
+/** Hasta cuándo cubre un recibo: su vencimiento; si no lo tiene, un mes desde la fecha de pago (cuota mensual). */
+export function coberturaPago(d: DocSeguro): Date | null {
+  if (d.vencimiento) return new Date(d.vencimiento);
+  if (!d.fecha) return null;
+  const f = new Date(d.fecha);
+  return new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, f.getUTCDate()));
+}
+
 /**
- * Estado del seguro a partir de los documentos seguro_vehiculo: manda el de vencimiento más lejano
- * (una póliza renovada o un recibo pagado extienden la cobertura).
+ * Estado del seguro: la póliza (seguro_vehiculo) de vencimiento más lejano dice hasta cuándo hay
+ * cobertura; los recibos (pago_seguro) o la fecha confirmada a mano dicen hasta cuándo está pago.
  */
 export function estadoSeguro(
-  docs: { tipo: string; vencimiento: Date | string | null; emisor?: string | null }[],
+  docs: DocSeguro[],
   ciaSeguro: string | null = null,
+  pagoConfirmadoHasta: Date | string | null = null,
   ahora = new Date()
 ): EstadoSeguro {
-  const seguros = docs
+  const polizas = docs
     .filter((d) => d.tipo === "seguro_vehiculo" && d.vencimiento)
     .sort((a, b) => new Date(b.vencimiento!).getTime() - new Date(a.vencimiento!).getTime());
-  const ult = seguros[0];
-  if (!ult) return { estado: "sin_seguro", compania: ciaSeguro, companiaPoliza: null, vence: null, dias: null };
+  const ult = polizas[0];
+
+  const recibo = docs
+    .filter((d) => d.tipo === "pago_seguro")
+    .map(coberturaPago)
+    .filter((f): f is Date => !!f)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  const manual = pagoConfirmadoHasta ? new Date(pagoConfirmadoHasta) : null;
+  const pagoManual = !!manual && (!recibo || manual > recibo);
+  const pagoHasta = pagoManual ? manual : recibo ?? null;
+  const ep = pagoHasta ? estadoVencimiento(pagoHasta, "pago_seguro", ahora) : null;
+  const pago: EstadoPagoSeguro = !ep ? "sin_pago" : ep.estado === "vencido" ? "vencido" : ep.estado === "por_vencer" ? "por_vencer" : "al_dia";
+  const datosPago = { pago, pagoHasta: pagoHasta?.toISOString() ?? null, pagoDias: ep?.dias ?? null, pagoManual };
+
+  if (!ult) return { estado: "sin_seguro", compania: ciaSeguro, companiaPoliza: null, vence: null, dias: null, ...datosPago };
   const e = estadoVencimiento(ult.vencimiento, "seguro_vehiculo", ahora);
+  const estado: EstadoSeguro["estado"] =
+    e.estado === "vencido" ? "vencido"
+    : pago === "vencido" ? "impago"
+    : pago === "sin_pago" ? "sin_pago"
+    : e.estado === "por_vencer" || pago === "por_vencer" ? "por_vencer"
+    : "al_dia";
   return {
-    estado: e.estado === "vencido" ? "vencido" : e.estado === "por_vencer" ? "por_vencer" : "al_dia",
+    estado,
     compania: ciaSeguro || ult.emisor || null,
     companiaPoliza: ult.emisor && !mismaCompania(ult.emisor, ciaSeguro) ? ult.emisor : null,
     vence: new Date(ult.vencimiento!).toISOString(),
     dias: e.dias,
+    ...datosPago,
   };
 }
 
 /** Estado del seguro de varios vehículos con una sola consulta. */
-export async function estadosSeguro(vehiculos: { id: string; ciaSeguro: string | null }[]) {
+export async function estadosSeguro(vehiculos: { id: string; ciaSeguro: string | null; seguroPagoHasta?: Date | null }[]) {
   const docs = await prisma.documento.findMany({
-    where: { tipo: "seguro_vehiculo", vehiculoId: { in: vehiculos.map((v) => v.id) } },
-    select: { vehiculoId: true, tipo: true, vencimiento: true, emisor: true },
+    where: { tipo: { in: ["seguro_vehiculo", "pago_seguro"] }, vehiculoId: { in: vehiculos.map((v) => v.id) } },
+    select: { vehiculoId: true, tipo: true, vencimiento: true, fecha: true, emisor: true },
   });
   const out: Record<string, EstadoSeguro> = {};
-  for (const v of vehiculos) out[v.id] = estadoSeguro(docs.filter((d) => d.vehiculoId === v.id), v.ciaSeguro);
+  for (const v of vehiculos) {
+    out[v.id] = estadoSeguro(docs.filter((d) => d.vehiculoId === v.id), v.ciaSeguro, v.seguroPagoHasta ?? null);
+  }
   return out;
 }
 

@@ -24,12 +24,15 @@ function linkCarga(g: GrupoVencimiento, tipo: string) {
 }
 
 function Fila({ g, i }: { g: GrupoVencimiento; i: ItemVencimiento }) {
-  const badge =
-    i.estado === "falta" ? (
+  const badge = i.etiqueta ? (
+    <Pill className={i.estado === "vigente" ? ESTADO_VTO_COLOR.vigente : i.estado === "por_vencer" ? ESTADO_VTO_COLOR.por_vencer : "bg-red-100 text-red-700"}>
+      {i.etiqueta}
+    </Pill>
+  ) : i.estado === "falta" ? (
       <Pill className="bg-orange-100 text-orange-800">Falta cargar</Pill>
-    ) : (
-      <Pill className={ESTADO_VTO_COLOR[i.estado]}>{ESTADO_VTO_LABEL[i.estado]}</Pill>
-    );
+  ) : (
+    <Pill className={ESTADO_VTO_COLOR[i.estado]}>{ESTADO_VTO_LABEL[i.estado]}</Pill>
+  );
   return (
     <li className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="w-full sm:w-44 font-medium text-navy">{i.label ?? labelTipo(i.tipo)}</span>
@@ -48,8 +51,12 @@ function Fila({ g, i }: { g: GrupoVencimiento; i: ItemVencimiento }) {
           </a>
         )}
         {i.estado !== "vigente" && i.estado !== "sin_fecha" && (
-          <Link href={i.href ?? linkCarga(g, i.tipo)} className="text-navy-light font-semibold hover:underline">
-            {i.tipo === "tpr" ? "Resolver" : i.estado === "falta" ? "Cargar" : "Renovar"}
+          <Link
+            href={i.href ?? linkCarga(g, i.tipo)}
+            className="text-navy-light font-semibold hover:underline"
+            {...(i.href?.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+          >
+            {i.tipo === "tpr" || i.tipo.startsWith("tpr-docux") ? "Resolver" : i.estado === "falta" ? "Cargar" : "Renovar"}
           </Link>
         )}
       </span>
@@ -73,12 +80,12 @@ function Seccion({ titulo, grupos, vacio }: { titulo: string; grupos: GrupoVenci
                   .filter(Boolean)
                   .join(" · ") || "todo al día"}
               </span>
-              <Link
+              {!g.id.startsWith("docux:") && <Link
                 href={g.entidad === "chofer" ? `/admin/documentos/nuevo?empleadoId=${g.id}` : g.entidad === "empresa" ? "/admin/documentos" : `/admin/vehiculos/${g.id}/editar`}
                 className="ml-auto text-xs text-navy-light hover:underline"
               >
                 + Documento
-              </Link>
+              </Link>}
             </div>
             <ul className="divide-y divide-gray-50">
               {g.items.map((i) => (
@@ -115,6 +122,12 @@ export default async function VencimientosPage() {
           </ActionLink>
         }
       />
+      {r.docuxFecha && (
+        <p className="-mt-2 mb-6 text-xs text-acero">
+          Los ítems “TPR · …” son lo que figura en DocUX (docs.tpr.com.ar), leído el{" "}
+          {new Date(r.docuxFecha).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short", timeStyle: "short" })}.
+        </p>
+      )}
       <Seccion titulo="Empresa" grupos={[r.empresa]} vacio="" />
       <Seccion titulo="Choferes" grupos={ordenar(r.choferes)} vacio="No hay choferes activos." />
       <Seccion titulo="Vehículos" grupos={ordenar(r.vehiculos)} vacio="No hay vehículos activos." />

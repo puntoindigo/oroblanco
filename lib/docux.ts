@@ -5,6 +5,8 @@
 import { prisma } from "./prisma";
 import { normalizarPatente } from "./eir";
 import { ESTADOS_TPR } from "./constants";
+import { fechaISO, estadosSeguro } from "./documento-vehiculo";
+import { vincularEmpleado } from "./vinculos";
 
 export const CLAVE_ULTIMO_SYNC = "docux:ultimo-sync";
 
@@ -14,6 +16,34 @@ export type VehiculoDocux = {
   estado: string;
   /** Texto corto de DocUX: qué documento falta o está observado. */
   detalle?: string | null;
+  /** Vencimiento de la póliza según DocUX (YYYY-MM-DD). */
+  polizaVence?: string | null;
+};
+
+/** Documento de la empresa o de una persona (chofer) según DocUX. */
+export type DocumentoDocux = {
+  ambito: "empresa" | "persona";
+  /** Nombre como figura en DocUX ("LEZCANO, PEDRO"); para la empresa, su razón social. */
+  ente: string;
+  dni: string | null;
+  /** Empleado del admin al que corresponde (por DNI/CUIL o apellido y nombre), si se reconoce. */
+  empleadoId?: string | null;
+  doc: string;
+  /** Texto de DocUX: Aprobado, Pendiente, Rechazado, Sin cargar, Vencido… */
+  estado: string;
+  aprobado: boolean;
+  vence: string | null; // YYYY-MM-DD
+  motivo: string | null;
+};
+
+/** Control de cada vehículo activo después del sync: seguro en el admin vs. póliza en DocUX. */
+export type ControlVehiculo = {
+  patente: string;
+  tpr: string | null;
+  seguro: string;
+  polizaAdmin: string | null;
+  pagoHasta: string | null;
+  polizaDocux: string | null;
 };
 
 export type ResumenSync = {
@@ -24,7 +54,9 @@ export type ResumenSync = {
   /** Están en DocUX pero no en el admin. */
   sinAdmin: string[];
   /** Detalle de DocUX por patente (para mostrarlo en la ficha). */
-  detalle: Record<string, { estado: string; detalle: string | null }>;
+  detalle: Record<string, { estado: string; detalle: string | null; polizaVence?: string | null }>;
+  /** Documentos de la empresa y de los choferes (desde el sync que los incluye). */
+  documentos?: DocumentoDocux[];
 };
 
 export function parsearPayload(body: unknown): VehiculoDocux[] | string {
@@ -38,18 +70,73 @@ export function parsearPayload(body: unknown): VehiculoDocux[] | string {
     const estado = String(o.estado ?? "");
     if (!ESTADOS_TPR[estado] || estado === "no_va") return `estado inválido para ${patente}`;
     const detalle = typeof o.detalle === "string" ? o.detalle.trim().slice(0, 300) || null : null;
-    out.push({ patente, estado, detalle });
+    out.push({ patente, estado, detalle, polizaVence: fechaISO(o.polizaVence) });
   }
   return out;
+}
+
+const txt = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
+
+export function parsearDocumentos(body: unknown): DocumentoDocux[] | string {
+  const ds = (body as { documentos?: unknown })?.documentos;
+  if (ds === undefined) return [];
+  if (!Array.isArray(ds) || ds.length > 300) return "documentos: lista de hasta 300";
+  const out: DocumentoDocux[] = [];
+  for (const d of ds) {
+    const o = (d ?? {}) as Record<string, unknown>;
+    const ambito = o.ambito === "empresa" || o.ambito === "persona" ? o.ambito : null;
+    const ente = txt(o.ente, 120);
+    const doc = txt(o.doc, 80);
+    if (!ambito || !ente || !doc) return "documento inválido";
+    const dni = String(o.dni ?? "").replace(/\D/g, "");
+    out.push({
+      ambito,
+      ente,
+      dni: dni.length >= 6 && dni.length <= 11 ? dni : null,
+      doc,
+      estado: txt(o.estado, 40) ?? "Sin cargar",
+      aprobado: o.aprobado === true,
+      vence: fechaISO(o.vence),
+      motivo: txt(o.motivo, 200),
+    });
+  }
+  return out;
+}
+
+/** Empleado del admin para cada persona de DocUX: primero por DNI (dentro del CUIL), si no por nombre. */
+async function vincularPersonas(docs: DocumentoDocux[]): Promise<DocumentoDocux[]> {
+  const empleados = await prisma.empleado.findMany({ where: { cuit: { not: null } }, select: { id: true, cuit: true } });
+  const cache = new Map<string, string | null>();
+  for (const d of docs) {
+    if (d.ambito !== "persona") continue;
+    const k = `${d.dni ?? ""}|${d.ente}`;
+    if (!cache.has(k)) {
+      const porDni = d.dni
+        ? empleados.filter((e) => {
+            const c = (e.cuit ?? "").replace(/\D/g, "");
+            return c === d.dni || (c.length === 11 && c.slice(2, 10).replace(/^0+/, "") === d.dni!.replace(/^0+/, ""));
+          })
+        : [];
+      cache.set(k, porDni.length === 1 ? porDni[0].id : await vincularEmpleado(d.ente));
+    }
+    d.empleadoId = cache.get(k) ?? null;
+  }
+  return docs;
 }
 
 /**
  * Aplica lo leído en DocUX: cada vehículo listado toma su estado; los vehículos activos del admin que
  * no figuran en DocUX pasan a "falta alta" (solo con `completo`), salvo los "No entra a TPR" (eso lo decide la empresa).
  */
-export async function aplicarSyncDocux(lista: VehiculoDocux[], completo: boolean): Promise<ResumenSync> {
+export async function aplicarSyncDocux(
+  lista: VehiculoDocux[],
+  completo: boolean,
+  documentos: DocumentoDocux[] = []
+): Promise<ResumenSync & { control: ControlVehiculo[] }> {
   const porPatente = new Map(lista.map((v) => [v.patente, v]));
-  const vehiculos = await prisma.vehiculo.findMany({ select: { id: true, patente: true, tpr: true, activo: true } });
+  const vehiculos = await prisma.vehiculo.findMany({
+    select: { id: true, patente: true, tpr: true, activo: true, ciaSeguro: true, seguroPagoHasta: true },
+  });
   const cambios: ResumenSync["cambios"] = [];
   const updates: { id: string; tpr: string }[] = [];
   const vistos = new Set<string>();
@@ -77,7 +164,8 @@ export async function aplicarSyncDocux(lista: VehiculoDocux[], completo: boolean
     completo,
     cambios,
     sinAdmin: lista.map((v) => v.patente).filter((p) => !vistos.has(p)),
-    detalle: Object.fromEntries(lista.map((v) => [v.patente, { estado: v.estado, detalle: v.detalle ?? null }])),
+    detalle: Object.fromEntries(lista.map((v) => [v.patente, { estado: v.estado, detalle: v.detalle ?? null, polizaVence: v.polizaVence ?? null }])),
+    documentos: await vincularPersonas(documentos),
   };
 
   await prisma.$transaction([
@@ -88,7 +176,23 @@ export async function aplicarSyncDocux(lista: VehiculoDocux[], completo: boolean
       update: { valor: resumen.fecha, meta: resumen },
     }),
   ]);
-  return resumen;
+
+  // Para el log del script: cómo está el seguro de cada vehículo activo (admin) vs. la póliza en DocUX.
+  const activos = vehiculos.filter((v) => v.activo);
+  const seguros = await estadosSeguro(activos);
+  const control: ControlVehiculo[] = activos.map((v) => {
+    const p = normalizarPatente(v.patente) ?? v.patente;
+    const s = seguros[v.id];
+    return {
+      patente: v.patente,
+      tpr: updates.find((u) => u.id === v.id)?.tpr ?? v.tpr,
+      seguro: s.estado,
+      polizaAdmin: s.vence?.slice(0, 10) ?? null,
+      pagoHasta: s.pagoHasta?.slice(0, 10) ?? null,
+      polizaDocux: porPatente.get(p)?.polizaVence ?? null,
+    };
+  });
+  return { ...resumen, control };
 }
 
 export async function ultimoSyncDocux(): Promise<ResumenSync | null> {

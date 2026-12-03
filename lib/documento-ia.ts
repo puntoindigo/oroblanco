@@ -12,7 +12,8 @@ import { vincularEmpleado } from "./vinculos";
 
 const DESCRIPCIONES: Record<string, string> = {
   vtv: "VTV / RTO (revisión técnica) de un vehículo",
-  seguro_vehiculo: "póliza, certificado de cobertura o recibo de pago del seguro de UN vehículo",
+  seguro_vehiculo: "póliza o certificado de cobertura del seguro de UN vehículo",
+  pago_seguro: "recibo, factura o comprobante de pago de la cuota del seguro de UN vehículo (en \"vencimiento\" poné hasta cuándo cubre lo pagado: vencimiento de la próxima cuota o fin del período pagado)",
   habilitacion_municipal: "habilitación municipal de un vehículo",
   matafuego: "carga / control de matafuego",
   cedula: "cédula verde o azul / título del automotor",
@@ -130,7 +131,7 @@ export async function leerDocumento(archivo: Buffer, mediaType: string) {
   return { lectura: parsearLectura(r.raw), ...r };
 }
 
-const TIPOS_VEHICULO_DOC = new Set(["seguro_vehiculo", "vtv", "cedula", "habilitacion_municipal", "matafuego", "certificado_twistlocks"]);
+const TIPOS_VEHICULO_DOC = new Set(["seguro_vehiculo", "pago_seguro", "vtv", "cedula", "habilitacion_municipal", "matafuego", "certificado_twistlocks"]);
 
 /** Vehículo y empleado a los que pertenece lo leído (solo si es uno, sin ambigüedad). */
 export async function vincularLectura(l: LecturaDocumento): Promise<{ vehiculoId: string | null; empleadoId: string | null }> {
