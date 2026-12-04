@@ -7,6 +7,7 @@ import { ActionButton } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, FormMessage, Input } from "@/components/ui/form";
+import { Copiable } from "@/components/ui/copiable";
 
 type AdminUser = { id: string; email: string; addedBy: string | null; createdAt: Date };
 
@@ -21,6 +22,9 @@ export default function UsuariosClient({
   const [newEmail, setNewEmail] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
+  const [agregado, setAgregado] = useState<string | null>(null);
+  // No se manda ningún mail: el acceso se avisa a mano con este link.
+  const link = typeof window !== "undefined" ? `${window.location.origin}/admin` : "/admin";
 
   async function addUser() {
     const email = newEmail.trim().toLowerCase();
@@ -37,6 +41,7 @@ export default function UsuariosClient({
       if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
       setUsers((prev) => [...prev, data.user!]);
       setNewEmail("");
+      setAgregado(email);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error al agregar");
     } finally {
@@ -93,7 +98,7 @@ export default function UsuariosClient({
       {/* Add user */}
       <Panel>
         <PanelHeader title="Agregar cuenta de Google" />
-        <Field hint="El email tiene que ser una cuenta de Google (@gmail.com o Google Workspace).">
+        <Field hint="El email tiene que ser una cuenta de Google (@gmail.com o Google Workspace). No se le manda ningún mail: avisale vos y pasale el link para entrar.">
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               type="email"
@@ -110,6 +115,15 @@ export default function UsuariosClient({
           </div>
         </Field>
         {error && <FormMessage className="mt-3">{error}</FormMessage>}
+        {agregado && (
+          <div className="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900" role="status">
+            <p>
+              Listo: <strong>{agregado}</strong> ya puede entrar. No le llega ninguna invitación: pasale este link y que
+              entre con esa cuenta de Google.
+            </p>
+            <Copiable etiqueta="Link" valor={link} className="mt-1 font-mono text-xs" />
+          </div>
+        )}
       </Panel>
     </div>
   );
