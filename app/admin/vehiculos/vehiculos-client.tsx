@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { claveCompania } from "@/lib/companias";
 import { hrefVehiculo } from "@/lib/vehiculo-url";
 import type { EstadoSeguro } from "@/lib/documento-vehiculo";
-import { esRemolque } from "@/lib/constants";
+import { esRemolque, TIPOS_VEHICULO } from "@/lib/constants";
 import TelepaseModal from "./telepase-modal";
 
 const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success" | "warning" | "danger" }> = {
@@ -202,8 +202,23 @@ export default function VehiculosClient({
     if (quitar) {
       if (emp.vehiculoId === v.id) cambios.vehiculoId = null;
       if (emp.acopladoId === v.id) cambios.acopladoId = null;
-    } else if (esRemolque(v.tipo)) cambios.acopladoId = v.id;
-    else cambios.vehiculoId = v.id;
+    } else {
+      // Nunca se saca otro vehículo sin preguntar: el chofer tiene un lugar para el tractor y otro para el semi.
+      const semi = esRemolque(v.tipo);
+      const actualId = semi ? emp.acopladoId : emp.vehiculoId;
+      const actual = actualId ? vehiculos.find((x) => x.id === actualId) : null;
+      if (actual) {
+        const lugar = semi ? "semi/acoplado" : "camión/tractor";
+        const ok = confirm(
+          `${nombreChofer(emp)} ya tiene como ${lugar} a ${actual.patente} (tipo: ${actual.tipo}).\n\n` +
+            `Aceptar: ${v.patente} lo reemplaza y ${actual.patente} queda sin este chofer.\n` +
+            `Cancelar: no se cambia nada. Si uno de los dos no es un ${lugar}, corregí su tipo en la columna Vehículo.`
+        );
+        if (!ok) return;
+      }
+      if (semi) cambios.acopladoId = v.id;
+      else cambios.vehiculoId = v.id;
+    }
     const res = await fetch(`/api/empleados/${empleadoId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -220,6 +235,37 @@ export default function VehiculosClient({
   function telepaseGuardado(id: string, telepase: string | null, telepaseAlta: string | null) {
     setVehiculos((prev) => prev.map((x) => (x.id === id ? { ...x, telepase, telepaseAlta } : x)));
     setTelepaseDe(null);
+  }
+
+  async function cambiarTipo(v: Vehiculo, tipo: string) {
+    const antes = v.tipo;
+    setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, tipo } : x)));
+    const res = await fetch(`/api/vehiculos/${v.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, tipo: antes } : x)));
+      alert("No se pudo guardar el tipo");
+      return;
+    }
+    // Si el chofer lo tenía en el lugar equivocado (p. ej. un semi cargado como "Camión"), se acomoda.
+    const semi = esRemolque(tipo);
+    for (const e of empleados) {
+      const enTractor = e.vehiculoId === v.id;
+      const enSemi = e.acopladoId === v.id;
+      if (semi ? !enTractor : !enSemi) continue;
+      // Solo si el otro lugar está libre: si no, queda como estaba (nunca se le saca un vehículo).
+      if (semi ? e.acopladoId : e.vehiculoId) continue;
+      const cambios = semi ? { vehiculoId: null, acopladoId: v.id } : { acopladoId: null, vehiculoId: v.id };
+      const r = await fetch(`/api/empleados/${e.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cambios),
+      }).catch(() => null);
+      if (r?.ok) setEmpleados((prev) => prev.map((x) => (x.id === e.id ? { ...x, ...cambios } : x)));
+    }
   }
 
   async function toggleActivo(v: Vehiculo) {
@@ -357,7 +403,18 @@ export default function VehiculosClient({
                       </td>
                       <td className="px-4 py-3 text-navy">
                         {v.marca} {v.modelo}
-                        <span className="block text-[11px] text-acero">{[v.tipo, v.anio].filter(Boolean).join(" · ")}</span>
+                        <span className="flex items-center gap-1 text-[11px] text-acero">
+                          <select
+                            value={v.tipo}
+                            onChange={(e) => cambiarTipo(v, e.target.value)}
+                            aria-label={`Tipo de ${v.patente}`}
+                            title={esRemolque(v.tipo) ? "Va como semi/acoplado del chofer" : "Va como camión/tractor del chofer"}
+                            className="cursor-pointer rounded border-0 bg-transparent p-0 text-[11px] text-acero focus:ring-1 focus:ring-oro"
+                          >
+                            {[...new Set([...TIPOS_VEHICULO, v.tipo])].map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                          {v.anio && <span>· {v.anio}</span>}
+                        </span>
                         {(v.motor || v.chasis) && (
                           <span className="block text-[10px] text-acero">
                             {v.motor && `Motor: ${v.motor}`}{v.motor && v.chasis && " · "}{v.chasis && `Chasis: ${v.chasis}`}

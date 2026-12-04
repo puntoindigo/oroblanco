@@ -55,7 +55,10 @@ export const TIPOS_VEHICULO = [
 
 /** Lo que va enganchado detrás del tractor: un chofer tiene un camión/tractor Y uno de estos. */
 export const TIPOS_REMOLQUE = ["Semi", "Acoplado", "Chasis", "Tanque"];
-export const esRemolque = (tipo: string | null | undefined) => TIPOS_REMOLQUE.includes(tipo ?? "");
+export const esRemolque = (tipo: string | null | undefined) => {
+  const t = (tipo ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return !/tractor/.test(t) && /semi|acoplado|remolque|chasis|tanque|batea|carreton|playo|portacont/.test(t);
+};
 
 export const TIPOS_GASTO: Record<string, string> = {
   COMBUSTIBLE: "Combustible",
