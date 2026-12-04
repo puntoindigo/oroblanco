@@ -33,12 +33,19 @@ type Vehiculo = {
   motor?: string | null; chasis?: string | null; ciaSeguro?: string | null;
   seguro?: EstadoSeguro;
   tpr?: string | null;
+  telepase?: string | null;
+  choferes?: Chofer[];
 };
+type Chofer = { id: string; nombre: string; apellido: string | null };
+type Empleado = Chofer & { vehiculoId: string | null };
 
-type Columna = "patente" | "marca" | "anio" | "tipo" | "seguro" | "compania" | "activo";
+const nombreChofer = (c: Chofer) => (c.apellido ? `${c.apellido}, ${c.nombre}` : c.nombre);
+
+type Columna = "patente" | "marca" | "chofer" | "anio" | "tipo" | "seguro" | "compania" | "activo";
 const COLUMNAS: { key: Columna; label: string; className?: string }[] = [
   { key: "patente", label: "Patente" },
   { key: "marca", label: "Marca / Modelo" },
+  { key: "chofer", label: "Chofer / TelePASE" },
   { key: "anio", label: "Año", className: "hidden sm:table-cell" },
   { key: "tipo", label: "Tipo", className: "hidden md:table-cell" },
   { key: "seguro", label: "Seguro" },
@@ -57,13 +64,13 @@ const companiaDe = (v: Vehiculo) => v.ciaSeguro || v.seguro?.compania || null;
 
 /**
  * Búsqueda: cada palabra tiene que aparecer en algún dato del vehículo (patente, marca, modelo,
- * tipo, año, motor, chasis o compañía). La patente se compara sin espacios ("ag 990" → AG990WS).
+ * tipo, año, motor, chasis, compañía, chofer o TelePASE). La patente se compara sin espacios ("ag 990" → AG990WS).
  */
 function coincide(v: Vehiculo, q: string): boolean {
   const palabras = norm(q).split(" ").filter(Boolean);
   if (!palabras.length) return true;
   if (compacto(v.patente).includes(compacto(q))) return true;
-  const texto = norm([v.patente, v.marca, v.modelo, v.tipo, v.anio, v.motor, v.chasis, companiaDe(v)].join(" "));
+  const texto = norm([v.patente, v.marca, v.modelo, v.tipo, v.anio, v.motor, v.chasis, companiaDe(v), v.telepase, ...(v.choferes ?? []).map(nombreChofer)].join(" "));
   const textoCompacto = texto.replace(/\s/g, "");
   return palabras.every((p) => texto.includes(p) || textoCompacto.includes(p));
 }
@@ -72,6 +79,7 @@ function valorOrden(v: Vehiculo, col: Columna): string | number {
   switch (col) {
     case "patente": return v.patente;
     case "marca": return norm(`${v.marca} ${v.modelo}`);
+    case "chofer": return v.choferes?.length ? norm(nombreChofer(v.choferes[0])) : "￿"; // sin chofer al final
     case "anio": return v.anio ?? -1;
     case "tipo": return norm(v.tipo);
     case "seguro":
@@ -86,8 +94,17 @@ const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { timeZ
 
 type InfoDocux = { fecha: string; sinAdmin: string[]; cambios: number } | null;
 
-export default function VehiculosClient({ vehiculos: initial, docux }: { vehiculos: Vehiculo[]; docux?: InfoDocux }) {
+export default function VehiculosClient({
+  vehiculos: initial,
+  empleados: empleadosIniciales = [],
+  docux,
+}: {
+  vehiculos: Vehiculo[];
+  empleados?: Empleado[];
+  docux?: InfoDocux;
+}) {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>(initial);
+  const [empleados, setEmpleados] = useState<Empleado[]>(empleadosIniciales);
   const [q, setQ] = useState("");
   const [compania, setCompania] = useState("");
   const [seguro, setSeguro] = useState("");
@@ -157,6 +174,48 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
     if (!res.ok) {
       setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, tpr: antes } : x)));
       alert("No se pudo guardar el estado en TPR");
+    }
+  }
+
+  /** Asigna (o desasigna, vehiculoId null) un chofer: el empleado guarda el vehículo que maneja. */
+  async function asignarChofer(empleadoId: string, vehiculoId: string | null) {
+    const emp = empleados.find((e) => e.id === empleadoId);
+    if (!emp) return;
+    const res = await fetch(`/api/empleados/${empleadoId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vehiculoId }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      alert("No se pudo guardar el chofer");
+      return;
+    }
+    const chofer: Chofer = { id: emp.id, nombre: emp.nombre, apellido: emp.apellido };
+    setEmpleados((prev) => prev.map((e) => (e.id === empleadoId ? { ...e, vehiculoId } : e)));
+    setVehiculos((prev) =>
+      prev.map((x) => {
+        const sin = (x.choferes ?? []).filter((c) => c.id !== empleadoId);
+        return {
+          ...x,
+          choferes: x.id === vehiculoId ? [...sin, chofer].sort((a, b) => nombreChofer(a).localeCompare(nombreChofer(b), "es")) : sin,
+        };
+      })
+    );
+  }
+
+  async function guardarTelepase(v: Vehiculo, valor: string) {
+    const telepase = valor.trim() || null;
+    if (telepase === (v.telepase ?? null)) return;
+    const antes = v.telepase ?? null;
+    setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, telepase } : x)));
+    const res = await fetch(`/api/vehiculos/${v.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ telepase: telepase ?? "" }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setVehiculos((prev) => prev.map((x) => (x.id === v.id ? { ...x, telepase: antes } : x)));
+      alert("No se pudo guardar el TelePASE");
     }
   }
 
@@ -315,6 +374,55 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
                             {v.motor && `Motor: ${v.motor}`}{v.motor && v.chasis && " · "}{v.chasis && `Chasis: ${v.chasis}`}
                           </span>
                         )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <ul className="space-y-0.5">
+                          {(v.choferes ?? []).map((c) => (
+                            <li key={c.id} className="flex items-center gap-1 text-navy">
+                              <span>{nombreChofer(c)}</span>
+                              <button
+                                type="button"
+                                onClick={() => asignarChofer(c.id, null)}
+                                aria-label={`Quitar a ${nombreChofer(c)} de ${v.patente}`}
+                                title="Quitar chofer"
+                                className="rounded text-acero hover:text-red-700"
+                              >
+                                <X className="size-3" aria-hidden />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        <select
+                          value=""
+                          onChange={(e) => e.target.value && asignarChofer(e.target.value, v.id)}
+                          aria-label={`Asignar chofer a ${v.patente}`}
+                          className={cn(
+                            "block max-w-44 cursor-pointer rounded border-0 bg-transparent p-0 text-[11px] focus:ring-1 focus:ring-oro",
+                            v.choferes?.length ? "text-acero" : "font-semibold text-amber-700"
+                          )}
+                        >
+                          <option value="">{v.choferes?.length ? "+ otro chofer" : "Sin chofer · asignar"}</option>
+                          {empleados
+                            .filter((e) => e.vehiculoId !== v.id)
+                            .map((e) => {
+                              const otro = e.vehiculoId ? vehiculos.find((x) => x.id === e.vehiculoId)?.patente : null;
+                              return (
+                                <option key={e.id} value={e.id}>
+                                  {nombreChofer(e)}{otro ? ` (hoy en ${otro})` : ""}
+                                </option>
+                              );
+                            })}
+                        </select>
+                        <input
+                          key={v.telepase ?? ""}
+                          defaultValue={v.telepase ?? ""}
+                          onBlur={(e) => guardarTelepase(v, e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          placeholder="TelePASE: cargar"
+                          aria-label={`Tag de TelePASE de ${v.patente}`}
+                          title="Número del tag de TelePASE (se guarda al salir del campo)"
+                          className="mt-1 block w-36 rounded border border-transparent bg-transparent px-0.5 py-0 font-mono text-[11px] text-navy placeholder:font-sans placeholder:text-acero hover:border-acero/30 focus:border-oro focus:outline-none"
+                        />
                       </td>
                       <td className="hidden px-4 py-3 text-xs text-acero sm:table-cell">{v.anio ?? "—"}</td>
                       <td className="hidden px-4 py-3 text-xs text-acero md:table-cell">{v.tipo}</td>

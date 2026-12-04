@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = await req.json();
 
-  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr, seguroPagoHasta } = body;
+  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr, seguroPagoHasta, telepase } = body;
   const data: Record<string, unknown> = {};
   if (patente !== undefined) data.patente = patente.toUpperCase().replace(/\s/g, "");
   if (marca !== undefined) data.marca = marca;
@@ -27,6 +27,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (chasis !== undefined) data.chasis = chasis || null;
   if (ciaSeguro !== undefined) data.ciaSeguro = ciaSeguro || null;
   if (activo !== undefined) data.activo = activo;
+  if (telepase !== undefined) data.telepase = String(telepase ?? "").trim().slice(0, 40) || null;
   if (tpr !== undefined) {
     if (tpr && !ESTADOS_TPR[tpr]) return NextResponse.json({ error: "Estado TPR inválido" }, { status: 400 });
     data.tpr = tpr || null;

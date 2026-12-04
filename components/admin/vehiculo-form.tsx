@@ -20,6 +20,7 @@ type VehiculoFormData = {
   kmActual?: number | null;
   activo?: boolean;
   tpr?: string | null;
+  telepase?: string | null;
 };
 
 export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: VehiculoFormData; companiaPoliza?: string | null }) {
@@ -38,6 +39,7 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
     kmActual: vehiculo?.kmActual?.toString() ?? "",
     activo: vehiculo?.activo ?? true,
     tpr: vehiculo?.tpr ?? "",
+    telepase: vehiculo?.telepase ?? "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -150,6 +152,13 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
               value={form.ciaSeguro}
               onChange={(e) => setForm({ ...form, ciaSeguro: e.target.value })}
               placeholder="Federación Patronal"
+            />
+          </Field>
+          <Field label="Tag TelePASE">
+            <Input
+              value={form.telepase}
+              onChange={(e) => setForm({ ...form, telepase: e.target.value })}
+              placeholder="Número del tag"
             />
           </Field>
           <Field label="Nro. motor">

@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
-  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, kmActual, tpr } = await req.json();
+  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, kmActual, tpr, telepase } = await req.json();
   if (tpr && !ESTADOS_TPR[tpr]) return NextResponse.json({ error: "Estado TPR inválido" }, { status: 400 });
   if (!patente || !marca || !modelo) {
     return NextResponse.json({ error: "Faltan campos obligatorios" }, { status: 400 });
@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
       ciaSeguro: ciaSeguro || null,
       kmActual: km,
       tpr: tpr || null,
+      telepase: String(telepase ?? "").trim().slice(0, 40) || null,
     },
   });
   return NextResponse.json(v, { status: 201 });
