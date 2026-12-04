@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = await req.json();
 
-  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr, seguroPagoHasta, telepase } = body;
+  const { patente, marca, modelo, anio, tipo, motor, chasis, ciaSeguro, activo, kmActual, tpr, seguroPagoHasta, telepase, telepaseAlta } = body;
   const data: Record<string, unknown> = {};
   if (patente !== undefined) data.patente = patente.toUpperCase().replace(/\s/g, "");
   if (marca !== undefined) data.marca = marca;
@@ -28,6 +28,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (ciaSeguro !== undefined) data.ciaSeguro = ciaSeguro || null;
   if (activo !== undefined) data.activo = activo;
   if (telepase !== undefined) data.telepase = String(telepase ?? "").trim().slice(0, 40) || null;
+  if (telepaseAlta !== undefined) {
+    const f = parseFechaDoc(telepaseAlta);
+    if (f === "invalida") return NextResponse.json({ error: "Fecha de alta del TelePASE inválida" }, { status: 400 });
+    data.telepaseAlta = f;
+  }
   if (tpr !== undefined) {
     if (tpr && !ESTADOS_TPR[tpr]) return NextResponse.json({ error: "Estado TPR inválido" }, { status: 400 });
     data.tpr = tpr || null;

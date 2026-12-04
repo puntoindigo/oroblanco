@@ -40,13 +40,15 @@ export default async function EditarVehiculoPage({ params }: Props) {
         orderBy: [{ vencimiento: "desc" }, { createdAt: "desc" }],
       },
       choferes: { select: { id: true, nombre: true, apellido: true, activo: true }, orderBy: { apellido: "asc" } },
+      choferesAcoplado: { select: { id: true, nombre: true, apellido: true, activo: true }, orderBy: { apellido: "asc" } },
       eirs: { select: { fecha: true }, orderBy: { fecha: "desc" }, take: 1 },
     },
   });
   if (!vehiculo) notFound();
   const sync = await ultimoSyncDocux();
   const enDocux = sync?.detalle[normalizarPatente(vehiculo.patente) ?? vehiculo.patente] ?? null;
-  const { documentos, choferes, eirs, ...datos } = vehiculo;
+  const { documentos, choferes: tractoristas, choferesAcoplado, eirs, ...datos } = vehiculo;
+  const choferes = [...tractoristas, ...choferesAcoplado];
   const seguro = estadoSeguro(documentos, vehiculo.ciaSeguro, vehiculo.seguroPagoHasta);
   const faltan = OBLIGATORIOS.vehiculo.filter((t) => !documentos.some((d) => d.tipo === t));
 
@@ -77,7 +79,7 @@ export default async function EditarVehiculoPage({ params }: Props) {
       />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* key: si el lector actualiza el vehículo, el form se rearma con los datos nuevos (no pisa con los viejos). */}
-        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro, datos.telepase].join("|")} vehiculo={datos} companiaPoliza={seguro.companiaPoliza} />
+        <VehiculoForm key={[datos.marca, datos.modelo, datos.anio, datos.motor, datos.chasis, datos.ciaSeguro, datos.telepase, datos.telepaseAlta?.toISOString()].join("|")} vehiculo={datos} companiaPoliza={seguro.companiaPoliza} />
 
         <div className="space-y-5">
           <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${seguroCls}`}>

@@ -10,7 +10,9 @@ export async function vehiculosParaAsignar(excluirEmpleadoId?: string): Promise<
       marca: true,
       modelo: true,
       activo: true,
+      tipo: true,
       choferes: { where: { activo: true }, select: { id: true, nombre: true, apellido: true } },
+      choferesAcoplado: { where: { activo: true }, select: { id: true, nombre: true, apellido: true } },
     },
     orderBy: { patente: "asc" },
   });
@@ -20,6 +22,7 @@ export async function vehiculosParaAsignar(excluirEmpleadoId?: string): Promise<
     marca: v.marca,
     modelo: v.modelo,
     activo: v.activo,
-    choferes: v.choferes.filter((c) => c.id !== excluirEmpleadoId).map((c) => c.apellido || c.nombre),
+    tipo: v.tipo,
+    choferes: [...v.choferes, ...v.choferesAcoplado].filter((c) => c.id !== excluirEmpleadoId).map((c) => c.apellido || c.nombre),
   }));
 }

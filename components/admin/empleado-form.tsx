@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton } from "@/components/ui/action";
+import { esRemolque } from "@/lib/constants";
 import { cbuDigitosOk, normalizarCbu } from "@/lib/cuenta-bancaria";
 import { CheckField, Field, FormActions, FormMessage, FormSection, Input, Select } from "@/components/ui/form";
 
@@ -22,11 +23,12 @@ type EmpleadoValues = {
   fechaIngreso: string;
   activo: boolean;
   vehiculoId: string;
+  acopladoId: string;
   cbu: string;
   alias: string;
 };
 
-export type VehiculoOpcion = { id: string; patente: string; marca: string; modelo: string; activo: boolean; choferes: string[] };
+export type VehiculoOpcion = { id: string; patente: string; marca: string; modelo: string; activo: boolean; tipo: string; choferes: string[] };
 
 type Props = {
   empleadoId?: string;
@@ -42,9 +44,25 @@ const EMPTY: EmpleadoValues = {
   fechaIngreso: "",
   activo: true,
   vehiculoId: "",
+  acopladoId: "",
   cbu: "",
   alias: "",
 };
+
+/** Opciones de un select de vehículo: tractores o remolques (más el elegido, aunque no encaje). */
+function opcionesVehiculo(vehiculos: VehiculoOpcion[], elegido: string, remolque: boolean) {
+  return vehiculos
+    .filter((x) => x.id === elegido || (x.activo && esRemolque(x.tipo) === remolque))
+    .map((x) => {
+      const otros = x.choferes.filter(Boolean);
+      return (
+        <option key={x.id} value={x.id}>
+          {x.patente} · {x.tipo} {x.marca} {x.modelo}
+          {otros.length ? ` (también: ${otros.join(", ")})` : ""}
+        </option>
+      );
+    });
+}
 
 export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Props) {
   const router = useRouter();
@@ -75,6 +93,7 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
       fechaIngreso: v.fechaIngreso || null,
       activo: v.activo,
       vehiculoId: v.vehiculoId || null,
+      acopladoId: v.acopladoId || null,
       cbu: v.cbu.trim() || null,
       alias: v.alias.trim() || null,
     };
@@ -156,20 +175,16 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
               {CATEGORIAS.map((c) => <option key={c} value={c} />)}
             </datalist>
           </Field>
-          <Field label="Vehículo asignado" span="full" hint="El camión que maneja habitualmente. Aparece en la ficha del vehículo.">
+          <Field label="Camión / tractor" hint="El que maneja habitualmente. Aparece en la ficha y en el listado de vehículos.">
             <Select value={v.vehiculoId} onChange={(e) => set("vehiculoId", e.target.value)}>
-              <option value="">Sin vehículo asignado</option>
-              {vehiculos
-                .filter((x) => x.activo || x.id === v.vehiculoId)
-                .map((x) => {
-                  const otros = x.choferes.filter(Boolean);
-                  return (
-                    <option key={x.id} value={x.id}>
-                      {x.patente} · {x.marca} {x.modelo}
-                      {otros.length ? ` (también: ${otros.join(", ")})` : ""}
-                    </option>
-                  );
-                })}
+              <option value="">Sin asignar</option>
+              {opcionesVehiculo(vehiculos, v.vehiculoId, false)}
+            </Select>
+          </Field>
+          <Field label="Semi / acoplado" hint="Lo que lleva enganchado habitualmente.">
+            <Select value={v.acopladoId} onChange={(e) => set("acopladoId", e.target.value)}>
+              <option value="">Sin asignar</option>
+              {opcionesVehiculo(vehiculos, v.acopladoId, true)}
             </Select>
           </Field>
           <CheckField

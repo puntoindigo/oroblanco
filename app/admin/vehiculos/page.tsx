@@ -9,13 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function VehiculosPage() {
   await requireSession();
   const [vehiculos, empleados] = await Promise.all([
-    prisma.vehiculo.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { choferes: { where: { activo: true }, select: { id: true, nombre: true, apellido: true }, orderBy: { apellido: "asc" } } },
-    }),
+    prisma.vehiculo.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.empleado.findMany({
       where: { activo: true },
-      select: { id: true, nombre: true, apellido: true, vehiculoId: true },
+      select: { id: true, nombre: true, apellido: true, vehiculoId: true, acopladoId: true },
       orderBy: [{ apellido: "asc" }, { nombre: "asc" }],
     }),
   ]);

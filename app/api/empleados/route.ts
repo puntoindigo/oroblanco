@@ -14,13 +14,16 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const body = await req.json();
-  const { nombre, apellido, legajo, cuit, cct, categoria, fechaIngreso, vehiculoId } = body;
+  const { nombre, apellido, legajo, cuit, cct, categoria, fechaIngreso, vehiculoId, acopladoId } = body;
   if (!nombre) return NextResponse.json({ error: "Nombre requerido" }, { status: 400 });
   const cobro = datosCobro(body);
   if (cobro.error) return NextResponse.json({ error: cobro.error }, { status: 400 });
   if (vehiculoId != null && typeof vehiculoId !== "string") return NextResponse.json({ error: "Vehículo inválido" }, { status: 400 });
-  if (vehiculoId && !(await prisma.vehiculo.findUnique({ where: { id: vehiculoId }, select: { id: true } }))) {
-    return NextResponse.json({ error: "El vehículo elegido no existe" }, { status: 400 });
+  if (acopladoId != null && typeof acopladoId !== "string") return NextResponse.json({ error: "Semi/acoplado inválido" }, { status: 400 });
+  for (const id of [vehiculoId, acopladoId]) {
+    if (id && !(await prisma.vehiculo.findUnique({ where: { id }, select: { id: true } }))) {
+      return NextResponse.json({ error: "El vehículo elegido no existe" }, { status: 400 });
+    }
   }
   const emp = await prisma.empleado.create({
     data: {
@@ -32,6 +35,7 @@ export async function POST(req: NextRequest) {
       categoria: categoria || null,
       fechaIngreso: fechaIngreso ? new Date(fechaIngreso) : null,
       vehiculoId: vehiculoId || null,
+      acopladoId: acopladoId || null,
       ...cobro.data,
     },
   });

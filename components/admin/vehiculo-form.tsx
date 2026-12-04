@@ -21,6 +21,7 @@ type VehiculoFormData = {
   activo?: boolean;
   tpr?: string | null;
   telepase?: string | null;
+  telepaseAlta?: Date | string | null;
 };
 
 export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: VehiculoFormData; companiaPoliza?: string | null }) {
@@ -40,6 +41,7 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
     activo: vehiculo?.activo ?? true,
     tpr: vehiculo?.tpr ?? "",
     telepase: vehiculo?.telepase ?? "",
+    telepaseAlta: vehiculo?.telepaseAlta ? new Date(vehiculo.telepaseAlta).toISOString().slice(0, 10) : "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -160,6 +162,9 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
               onChange={(e) => setForm({ ...form, telepase: e.target.value })}
               placeholder="Número del tag"
             />
+          </Field>
+          <Field label="Alta del tag">
+            <Input type="date" value={form.telepaseAlta} onChange={(e) => setForm({ ...form, telepaseAlta: e.target.value })} />
           </Field>
           <Field label="Nro. motor">
             <Input

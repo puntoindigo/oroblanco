@@ -64,8 +64,10 @@ model Empleado {
   fechaIngreso  DateTime?
   cbu           String? // CBU o CVU (22 dígitos) para pagarle
   alias         String? // alias bancario
-  vehiculoId    String? // vehículo que maneja habitualmente
-  vehiculo      Vehiculo?     @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
+  vehiculoId    String? // vehículo que maneja habitualmente (camión / tractor)
+  vehiculo      Vehiculo?     @relation("ChoferVehiculo", fields: [vehiculoId], references: [id], onDelete: SetNull)
+  acopladoId    String? // semi, acoplado o similar que lleva habitualmente
+  acoplado      Vehiculo?     @relation("ChoferAcoplado", fields: [acopladoId], references: [id], onDelete: SetNull)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   viajes        Viaje[]
@@ -76,28 +78,30 @@ model Empleado {
 }
 
 model Vehiculo {
-  id             String          @id @default(cuid())
-  patente        String          @unique
-  marca          String
-  modelo         String
-  anio           Int?
-  tipo           String          @default("Camión")
-  motor          String?
-  chasis         String?
-  ciaSeguro      String?
-  seguroPagoHasta DateTime? // pago del seguro confirmado a mano hasta esta fecha (si no hay recibo cargado)
-  telepase       String? // número del tag de TelePASE
-  tpr            String? // estado en TPR (DocUX): habilitado | pendiente | no_registrado | no_va
-  activo         Boolean         @default(true)
-  kmActual       Int? // odómetro conocido (se actualiza al cargar un mantenimiento con km mayor)
-  createdAt      DateTime        @default(now())
-  mantenimientos Mantenimiento[]
-  viajes         Viaje[]
-  gastos         Gasto[]
-  documentos     Documento[]
-  eirs           EIR[]
-  pesadas        TicketPesada[]
-  choferes       Empleado[]
+  id               String          @id @default(cuid())
+  patente          String          @unique
+  marca            String
+  modelo           String
+  anio             Int?
+  tipo             String          @default("Camión")
+  motor            String?
+  chasis           String?
+  ciaSeguro        String?
+  seguroPagoHasta  DateTime? // pago del seguro confirmado a mano hasta esta fecha (si no hay recibo cargado)
+  telepase         String? // número del tag de TelePASE
+  telepaseAlta     DateTime? // fecha de alta del tag
+  tpr              String? // estado en TPR (DocUX): habilitado | pendiente | no_registrado | no_va
+  activo           Boolean         @default(true)
+  kmActual         Int? // odómetro conocido (se actualiza al cargar un mantenimiento con km mayor)
+  createdAt        DateTime        @default(now())
+  mantenimientos   Mantenimiento[]
+  viajes           Viaje[]
+  gastos           Gasto[]
+  documentos       Documento[]
+  eirs             EIR[]
+  pesadas          TicketPesada[]
+  choferes         Empleado[]      @relation("ChoferVehiculo")
+  choferesAcoplado Empleado[]      @relation("ChoferAcoplado")
 }
 
 model Viaje {

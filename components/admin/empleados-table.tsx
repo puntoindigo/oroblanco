@@ -35,6 +35,7 @@ type Empleado = {
   fechaIngreso: string | null;
   activo: boolean;
   vehiculo: { id: string; patente: string } | null;
+  acoplado?: { id: string; patente: string } | null;
   cbu: string | null;
   alias: string | null;
   _count: { viajes: number; documentos: number };
@@ -83,10 +84,12 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
                   )}
                 </td>
                 <td className="px-4 py-3 hidden sm:table-cell">
-                  {emp.vehiculo ? (
-                    <Link href={hrefVehiculo(emp.vehiculo.patente)} className="font-mono text-xs font-semibold text-navy hover:underline">
-                      {emp.vehiculo.patente}
-                    </Link>
+                  {emp.vehiculo || emp.acoplado ? (
+                    [emp.vehiculo, emp.acoplado].filter((x) => !!x).map((x) => (
+                      <Link key={x.id} href={hrefVehiculo(x.patente)} className="block font-mono text-xs font-semibold text-navy hover:underline">
+                        {x.patente}
+                      </Link>
+                    ))
                   ) : (
                     <span className="text-acero">—</span>
                   )}

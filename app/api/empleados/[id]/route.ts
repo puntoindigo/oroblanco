@@ -9,7 +9,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const body = await req.json();
 
-  const { nombre, apellido, cuit, categoria, fechaIngreso, activo, vehiculoId } = body;
+  const { nombre, apellido, cuit, categoria, fechaIngreso, activo, vehiculoId, acopladoId } = body;
   const data: Record<string, unknown> = {};
   if (nombre !== undefined) data.nombre = nombre;
   if (apellido !== undefined) data.apellido = apellido ?? null;
@@ -23,6 +23,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (vehiculoId !== undefined) {
     if (vehiculoId !== null && typeof vehiculoId !== "string") return NextResponse.json({ error: "Vehículo inválido" }, { status: 400 });
     data.vehiculoId = vehiculoId || null;
+  }
+  if (acopladoId !== undefined) {
+    if (acopladoId !== null && typeof acopladoId !== "string") return NextResponse.json({ error: "Semi/acoplado inválido" }, { status: 400 });
+    data.acopladoId = acopladoId || null;
   }
 
   try {
