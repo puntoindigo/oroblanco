@@ -77,15 +77,29 @@ export async function POST(req: NextRequest) {
       if (v?.chasis) data.chasis = v.chasis;
       if (Object.keys(data).length) await tx.vehiculo.update({ where: { id: vehiculoId }, data });
     }
+    // Cupón con varias cuotas: una cuota (documento) más por cada vencimiento adicional, mismo archivo.
+    if (l?.tipo === "cupon_seguro" && l.cuotas.length > 1) {
+      const titulo = nombreDocumento(l, nombreArchivo);
+      for (const [i, c] of l.cuotas.slice(1).entries()) {
+        await tx.documento.create({
+          data: {
+            tipo: "cupon_seguro", nombre: `${titulo} — cuota ${c.numero ?? i + 2}`.slice(0, 200), archivoUrl, archivoTipo: tipoArchivo,
+            vencimiento: new Date(`${c.vencimiento}T00:00:00Z`), monto: c.monto, emisor: l.emisor, numero: c.numero ?? l.numero,
+            textoBusqueda: textoBusqueda(l), vehiculoId, empleadoId,
+          },
+        });
+      }
+    }
+    const primera = l?.tipo === "cupon_seguro" && l.cuotas.length ? l.cuotas[0] : null;
     return tx.documento.create({
       data: {
         tipo: l && !TIPOS_DERIVADOS.has(l.tipo) ? l.tipo : "otro",
-        nombre: l ? nombreDocumento(l, nombreArchivo) : nombreArchivo,
+        nombre: l ? `${nombreDocumento(l, nombreArchivo)}${primera && l.cuotas.length > 1 ? ` — cuota ${primera.numero ?? 1}` : ""}`.slice(0, 200) : nombreArchivo,
         archivoUrl,
         archivoTipo: tipoArchivo,
         fecha: fecha instanceof Date ? fecha : null,
-        vencimiento: venc instanceof Date ? venc : null,
-        monto: l?.monto ?? null,
+        vencimiento: primera ? new Date(`${primera.vencimiento}T00:00:00Z`) : venc instanceof Date ? venc : null,
+        monto: primera ? primera.monto : l?.monto ?? null,
         emisor: l?.emisor ?? null,
         numero: l?.numero ?? null,
         textoBusqueda: l ? textoBusqueda(l) : null,

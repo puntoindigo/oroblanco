@@ -1,5 +1,6 @@
 "use client";
 
+import { hrefVehiculo } from "@/lib/vehiculo-url";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
@@ -83,7 +84,7 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
                 </td>
                 <td className="px-4 py-3 hidden sm:table-cell">
                   {emp.vehiculo ? (
-                    <Link href={`/admin/vehiculos/${emp.vehiculo.id}/editar`} className="font-mono text-xs font-semibold text-navy hover:underline">
+                    <Link href={hrefVehiculo(emp.vehiculo.patente)} className="font-mono text-xs font-semibold text-navy hover:underline">
                       {emp.vehiculo.patente}
                     </Link>
                   ) : (

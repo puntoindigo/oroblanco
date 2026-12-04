@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (!body) return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
 
   const data: {
-    vencimiento?: Date | null; nombre?: string; notas?: string | null;
+    vencimiento?: Date | null; fecha?: Date | null; monto?: number | null; nombre?: string; notas?: string | null;
     tipo?: string; vehiculoId?: string | null; empleadoId?: string | null;
   } = {};
   if ("tipo" in body) {
@@ -37,6 +37,16 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const v = parseFechaDoc(body.vencimiento);
     if (v === "invalida") return NextResponse.json({ error: "Vencimiento inválido" }, { status: 400 });
     data.vencimiento = v;
+  }
+  if ("fecha" in body) {
+    const f = parseFechaDoc(body.fecha);
+    if (f === "invalida") return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
+    data.fecha = f;
+  }
+  if ("monto" in body) {
+    const m = body.monto === null || body.monto === "" ? null : Number(String(body.monto).replace(",", "."));
+    if (m !== null && (!Number.isFinite(m) || m < 0 || m > 1e10)) return NextResponse.json({ error: "Monto inválido" }, { status: 400 });
+    data.monto = m;
   }
   if (typeof body.nombre === "string" && body.nombre.trim()) data.nombre = body.nombre.trim().slice(0, 200);
   if ("notas" in body) data.notas = body.notas ? String(body.notas).slice(0, 2000) : null;

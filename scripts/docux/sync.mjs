@@ -97,12 +97,13 @@ async function main() {
   if (j.sinLegajo?.length) console.log(`  Personas de DocUX sin legajo en el admin: ${j.sinLegajo.join(", ")}`);
   for (const d of payload.documentos.filter((d) => !d.aprobado)) console.log(`  TPR ${d.ente}: ${d.doc} ${d.estado}`);
   // Seguro de cada vehículo activo según el admin (póliza + pago) y la póliza que tiene DocUX.
-  const SEG = { al_dia: "al día", por_vencer: "por vencer", vencido: "PÓLIZA VENCIDA", sin_seguro: "SIN PÓLIZA", sin_pago: "falta comprobante de pago", impago: "PAGO VENCIDO" };
+  const SEG = { al_dia: "al día", por_vencer: "por vencer", vencido: "PÓLIZA VENCIDA", sin_seguro: "SIN PÓLIZA", sin_cupones: "sin cupones cargados", impago: "CUOTA IMPAGA" };
   for (const c of j.control ?? []) {
     if (c.seguro === "al_dia" && !(c.polizaDocux && (!c.polizaAdmin || c.polizaDocux > c.polizaAdmin))) continue;
     const extra = [
       c.polizaAdmin && `póliza hasta ${fecha(c.polizaAdmin)}`,
-      c.pagoHasta && `pagado hasta ${fecha(c.pagoHasta)}`,
+      c.impagas && `${c.impagas} cuota(s) vencida(s) sin pagar`,
+      c.pagoHasta && `próxima cuota ${fecha(c.pagoHasta)}`,
       c.polizaDocux && (!c.polizaAdmin || c.polizaDocux > c.polizaAdmin) && `en DocUX hay póliza hasta ${fecha(c.polizaDocux)} (cargala en el admin)`,
     ].filter(Boolean).join(" · ");
     console.log(`  Seguro ${c.patente}: ${SEG[c.seguro] ?? c.seguro}${extra ? ` · ${extra}` : ""}`);

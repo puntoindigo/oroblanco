@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { extraerJSON, normalizarPatente, num, str, visionIA } from "./eir";
-import { fechaISO } from "./documento-vehiculo";
+import { fechaISO, parsearCuotas, type CuotaLeida } from "./documento-vehiculo";
 import { TIPOS_DOCUMENTO } from "./vencimientos";
 import { vincularEmpleado } from "./vinculos";
 
@@ -13,7 +13,8 @@ import { vincularEmpleado } from "./vinculos";
 const DESCRIPCIONES: Record<string, string> = {
   vtv: "VTV / RTO (revisión técnica) de un vehículo",
   seguro_vehiculo: "póliza o certificado de cobertura del seguro de UN vehículo",
-  pago_seguro: "recibo, factura o comprobante de pago de la cuota del seguro de UN vehículo (en \"vencimiento\" poné hasta cuándo cubre lo pagado: vencimiento de la próxima cuota o fin del período pagado)",
+  cupon_seguro: "cupón o boleta PARA PAGAR una o varias cuotas del seguro de UN vehículo (todavía no pagado; listá cada cuota en \"cuotas\")",
+  pago_seguro: "recibo, ticket o comprobante de que YA SE PAGÓ una cuota del seguro de UN vehículo (en \"fechaEmision\" poné la fecha de pago)",
   habilitacion_municipal: "habilitación municipal de un vehículo",
   matafuego: "carga / control de matafuego",
   cedula: "cédula verde o azul / título del automotor",
@@ -57,6 +58,7 @@ ${Object.entries(DESCRIPCIONES).map(([k, d]) => `    "${k}": ${d}`).join("\n")}
   "patentes": lista de dominios de vehículos que aparecen,
   "personas": lista de { "nombre": "APELLIDO, Nombre", "cuil": "solo dígitos o null" } de las personas que aparecen (todas las de una nómina),
   "vehiculo": { "marca", "modelo", "anio", "motor", "chasis" } si es el documento de UN vehículo, si no null,
+  "cuotas": si es un cupón del seguro, TODAS las cuotas que figuren: [{ "vencimiento": "YYYY-MM-DD", "monto": número, "numero": "n° de cuota o null" }]; si no, [],
   "resumen": una línea con lo importante
 }`;
 
@@ -73,6 +75,7 @@ export type LecturaDocumento = {
   personas: { nombre: string; cuil: string | null }[];
   vehiculo: { marca: string | null; modelo: string | null; anio: number | null; motor: string | null; chasis: string | null } | null;
   resumen: string | null;
+  cuotas: CuotaLeida[];
 };
 
 const codigo = (v: unknown) => {
@@ -123,6 +126,7 @@ export function parsearLectura(raw: string): LecturaDocumento | null {
         }
       : null,
     resumen: str(j.resumen, 300),
+    cuotas: parsearCuotas(j.cuotas),
   };
 }
 
@@ -131,7 +135,7 @@ export async function leerDocumento(archivo: Buffer, mediaType: string) {
   return { lectura: parsearLectura(r.raw), ...r };
 }
 
-const TIPOS_VEHICULO_DOC = new Set(["seguro_vehiculo", "pago_seguro", "vtv", "cedula", "habilitacion_municipal", "matafuego", "certificado_twistlocks"]);
+const TIPOS_VEHICULO_DOC = new Set(["seguro_vehiculo", "cupon_seguro", "pago_seguro", "vtv", "cedula", "habilitacion_municipal", "matafuego", "certificado_twistlocks"]);
 
 /** Vehículo y empleado a los que pertenece lo leído (solo si es uno, sin ambigüedad). */
 export async function vincularLectura(l: LecturaDocumento): Promise<{ vehiculoId: string | null; empleadoId: string | null }> {

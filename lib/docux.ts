@@ -42,7 +42,9 @@ export type ControlVehiculo = {
   tpr: string | null;
   seguro: string;
   polizaAdmin: string | null;
+  /** Vencimiento del próximo cupón sin pagar. */
   pagoHasta: string | null;
+  impagas: number;
   polizaDocux: string | null;
 };
 
@@ -188,7 +190,8 @@ export async function aplicarSyncDocux(
       tpr: updates.find((u) => u.id === v.id)?.tpr ?? v.tpr,
       seguro: s.estado,
       polizaAdmin: s.vence?.slice(0, 10) ?? null,
-      pagoHasta: s.pagoHasta?.slice(0, 10) ?? null,
+      pagoHasta: s.proximo?.vence.slice(0, 10) ?? null,
+      impagas: s.impagas,
       polizaDocux: porPatente.get(p)?.polizaVence ?? null,
     };
   });

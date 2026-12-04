@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
-import { estadoVencimiento, OBLIGATORIOS, TIPOS_DOCUMENTO, type EstadoVto } from "./vencimientos";
+import { estadoVencimiento, OBLIGATORIOS, textoDias, TIPOS_DOCUMENTO, type EstadoVto } from "./vencimientos";
+import { hrefVehiculo } from "./vehiculo-url";
 import { ESTADOS_TPR } from "./constants";
 import { estadoSeguro } from "./documento-vehiculo";
 import { ultimoSyncDocux, type DocumentoDocux } from "./docux";
@@ -24,6 +25,8 @@ export type GrupoVencimiento = {
   entidad: "chofer" | "vehiculo" | "empresa";
   id: string;
   nombre: string;
+  /** Link a la ficha (vehículos: por patente). */
+  href?: string;
   items: ItemVencimiento[];
   vencidos: number;
   porVencer: number;
@@ -109,8 +112,8 @@ function artCubre(texto: string | null, e: { nombre: string; apellido: string | 
   return palabras.length >= 2 && palabras.slice(0, 2).every((w) => t.includes(` ${w} `));
 }
 
-function itemTPR(v: { id: string; tpr: string | null }): ItemVencimiento | null {
-  const base = { documentoId: null, tipo: "tpr", nombre: "Habilitación TPR", vencimiento: null, dias: null, url: null, label: "Habilitación TPR", href: `/admin/vehiculos/${v.id}/editar` };
+function itemTPR(v: { id: string; patente: string; tpr: string | null }): ItemVencimiento | null {
+  const base = { documentoId: null, tipo: "tpr", nombre: "Habilitación TPR", vencimiento: null, dias: null, url: null, label: "Habilitación TPR", href: hrefVehiculo(v.patente) };
   if (v.tpr === "no_va") return null;
   if (v.tpr === "habilitado") return { ...base, estado: "vigente", nota: ESTADOS_TPR.habilitado };
   if (v.tpr === "pendiente") return { ...base, estado: "por_vencer", nota: "Documentación pendiente de aprobación en DocUX" };
@@ -118,23 +121,31 @@ function itemTPR(v: { id: string; tpr: string | null }): ItemVencimiento | null 
   return { ...base, estado: "falta", nota: "Indicá en la ficha si entra a TPR y su estado" };
 }
 
-/** Pago del seguro: último recibo (pago_seguro) o fecha confirmada a mano en la ficha. */
+/** Cuotas del seguro: cupones vencidos sin pago o próximo cupón (los pagos cancelan los cupones más viejos). */
 function itemPagoSeguro(
-  v: { id: string; seguroPagoHasta: Date | null; documentos: (DocVto & { fecha: Date | null })[] },
+  v: { id: string; patente: string; seguroPagoHasta: Date | null; documentos: Parameters<typeof estadoSeguro>[0] },
   ahora: Date
 ): ItemVencimiento {
   const s = estadoSeguro(v.documentos, null, v.seguroPagoHasta, ahora);
-  const base = { documentoId: null, tipo: "pago_seguro", nombre: "Pago del seguro", label: "Pago del seguro", url: null, href: `/admin/vehiculos/${v.id}/editar` };
-  if (!s.pagoHasta) {
-    return { ...base, vencimiento: null, dias: null, estado: "falta", nota: "Subí el recibo o confirmá el pago en la ficha" };
+  const f = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { timeZone: "UTC" });
+  const base = { documentoId: null, tipo: "cuotas_seguro", nombre: "Cuotas del seguro", label: "Cuotas del seguro", url: null, href: hrefVehiculo(v.patente) };
+  if (s.pago === "sin_cupones") {
+    return { ...base, vencimiento: null, dias: null, estado: "falta", etiqueta: "Sin cupones", nota: "Subí los cupones de las cuotas para controlar los pagos" };
   }
-  const { estado, dias } = estadoVencimiento(s.pagoHasta, "pago_seguro", ahora);
+  if (s.pago === "impago") {
+    const primera = s.cuotas.find((c) => !c.pagada)!;
+    return {
+      ...base, vencimiento: new Date(primera.vence), dias: null, estado: "vencido", etiqueta: "Cuota impaga",
+      nota: `${s.impagas} cuota(s) vencida(s) sin pago registrado (la primera venció el ${f(primera.vence)})`,
+    };
+  }
+  if (!s.proximo) return { ...base, vencimiento: null, dias: null, estado: "vigente", etiqueta: "Cuotas pagas", nota: "Todos los cupones cargados tienen su pago" };
   return {
     ...base,
-    vencimiento: new Date(s.pagoHasta),
-    estado,
-    dias,
-    nota: `Pagado hasta ${new Date(s.pagoHasta).toLocaleDateString("es-AR", { timeZone: "UTC" })} · ${s.pagoManual ? "confirmado a mano" : "según recibo"}`,
+    vencimiento: new Date(s.proximo.vence),
+    dias: s.proximo.dias,
+    estado: s.pago === "por_vencer" ? "por_vencer" : "vigente",
+    nota: `Próxima cuota ${f(s.proximo.vence)}${s.proximo.monto ? ` · $ ${s.proximo.monto.toLocaleString("es-AR")}` : ""} (${textoDias(s.proximo.dias)})`,
   };
 }
 
@@ -169,7 +180,7 @@ export async function resumenVencimientos() {
       where: { activo: true },
       select: {
         id: true, patente: true, marca: true, modelo: true, tipo: true, tpr: true, seguroPagoHasta: true,
-        documentos: { select: { ...SELECT_DOC, fecha: true, emisor: true } },
+        documentos: { select: { ...SELECT_DOC, fecha: true, emisor: true, monto: true, numero: true, archivoUrl: true } },
       },
       orderBy: { patente: "asc" },
     }),
@@ -219,10 +230,11 @@ export async function resumenVencimientos() {
     contar({
       entidad: "vehiculo",
       id: v.id,
+      href: hrefVehiculo(v.patente),
       nombre: `${v.patente} · ${v.tipo} ${v.marca} ${v.modelo}`.trim(),
       // Los obligatorios de vehículo aplican a camiones/semis; acoplados y chasis también llevan VTV y seguro.
       items: ordenarItems([
-        ...armarItems(v.documentos.filter((d) => d.tipo !== "pago_seguro"), OBLIGATORIOS.vehiculo),
+        ...armarItems(v.documentos.filter((d) => d.tipo !== "pago_seguro" && d.tipo !== "cupon_seguro"), OBLIGATORIOS.vehiculo),
         itemPagoSeguro(v, ahora),
         ...[itemTPR(v)].filter((i): i is ItemVencimiento => !!i),
       ]),

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { esUrlBlob, normalizarPatente } from "@/lib/eir";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
-import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
+import { parsearCuotas, sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 const TIPOS_ARCHIVO = ["application/pdf", "image/jpeg", "image/png"];
@@ -43,9 +43,12 @@ export async function POST(req: NextRequest) {
     const vencimiento = parseFechaDoc(b.vencimiento);
     if (fecha === "invalida") throw new Invalido("Fecha de emisión inválida");
     if (vencimiento === "invalida") throw new Invalido("Vencimiento inválido");
-    if (!vencimiento && TIPOS_DOCUMENTO[tipo].alertaDias !== null) {
-      throw new Invalido("Falta el vencimiento (hasta cuándo cubre)");
+    // Cupón con varias cuotas: se guarda una cuota (documento) por vencimiento, con el mismo archivo.
+    const cuotas = tipo === "cupon_seguro" ? parsearCuotas(b.cuotas) : [];
+    if (!vencimiento && !cuotas.length && (tipo === "cupon_seguro" || (tipo !== "pago_seguro" && TIPOS_DOCUMENTO[tipo].alertaDias !== null))) {
+      throw new Invalido(tipo === "cupon_seguro" ? "Falta el vencimiento de la cuota" : "Falta el vencimiento (hasta cuándo cubre)");
     }
+    if (tipo === "pago_seguro" && !fecha) throw new Invalido("Falta la fecha de pago");
     const montoN = b.monto != null && b.monto !== "" ? Number(String(b.monto).replace(",", ".")) : null;
     if (montoN != null && (!Number.isFinite(montoN) || montoN < 0 || montoN > 1e10)) throw new Invalido("Monto inválido");
     const emisor = texto(b.emisor, 120);
@@ -99,23 +102,19 @@ export async function POST(req: NextRequest) {
         if (Object.keys(dataVehiculo).length) await tx.vehiculo.update({ where: { id }, data: dataVehiculo });
       }
 
-      const doc = await tx.documento.create({
-        data: {
-          tipo,
-          nombre,
-          archivoUrl,
-          archivoTipo,
-          fecha,
-          vencimiento,
-          monto: montoN,
-          emisor,
-          numero: texto(b.numero, 60),
-          notas: texto(b.notas, 2000),
-          vehiculoId,
-        },
-        select: { id: true },
-      });
-      return { documentoId: doc.id, vehiculoId, vehiculoCreado };
+      const base = { tipo, nombre, archivoUrl, archivoTipo, fecha, vencimiento, monto: montoN, emisor, numero: texto(b.numero, 60), notas: texto(b.notas, 2000), vehiculoId };
+      const filas = cuotas.length > 1
+        ? cuotas.map((c, i) => ({
+            ...base,
+            nombre: `${nombre} — cuota ${c.numero ?? i + 1}`.slice(0, 200),
+            vencimiento: new Date(`${c.vencimiento}T00:00:00Z`),
+            monto: c.monto,
+            numero: c.numero ?? base.numero,
+          }))
+        : [base];
+      let documentoId = "";
+      for (const data of filas) documentoId ||= (await tx.documento.create({ data, select: { id: true } })).id;
+      return { documentoId, vehiculoId, vehiculoCreado, cuotas: filas.length };
     });
     if (tipo === "seguro_vehiculo") await sincronizarCiaSeguro(resultado.vehiculoId);
     return NextResponse.json({ ok: true, ...resultado }, { status: 201 });

@@ -13,6 +13,7 @@ import { TableShell, rowCls, tableCls, tbodyCls, thCls, theadRowCls } from "@/co
 import { Pill } from "@/components/ui/pill";
 import { cn } from "@/lib/utils";
 import { claveCompania } from "@/lib/companias";
+import { hrefVehiculo } from "@/lib/vehiculo-url";
 import type { EstadoSeguro } from "@/lib/documento-vehiculo";
 
 const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success" | "warning" | "danger" }> = {
@@ -20,11 +21,11 @@ const SEGURO_PILL: Record<EstadoSeguro["estado"], { txt: string; tone: "success"
   por_vencer: { txt: "Por vencer", tone: "warning" },
   vencido: { txt: "Vencido", tone: "danger" },
   sin_seguro: { txt: "Sin póliza", tone: "danger" },
-  sin_pago: { txt: "Falta pago", tone: "danger" },
-  impago: { txt: "Pago vencido", tone: "danger" },
+  sin_cupones: { txt: "Sin cupones", tone: "warning" },
+  impago: { txt: "Cuota impaga", tone: "danger" },
 };
 // Para ordenar por seguro: primero lo que necesita atención.
-const SEGURO_ORDEN: Record<EstadoSeguro["estado"], number> = { sin_seguro: 0, vencido: 1, impago: 2, sin_pago: 3, por_vencer: 4, al_dia: 5 };
+const SEGURO_ORDEN: Record<EstadoSeguro["estado"], number> = { sin_seguro: 0, vencido: 1, impago: 2, sin_cupones: 3, por_vencer: 4, al_dia: 5 };
 
 type Vehiculo = {
   id: string; patente: string; marca: string; modelo: string;
@@ -130,7 +131,7 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
   }, [vehiculos, q, compania, seguro, estado, tipo, tpr, orden]);
 
   const listItems = useMemo(
-    () => visibles.map((v) => ({ id: v.id, href: `/admin/vehiculos/${v.id}/editar` })),
+    () => visibles.map((v) => ({ id: v.id, href: hrefVehiculo(v.patente) })),
     [visibles]
   );
   useKeyboardList(listItems, "/admin/vehiculos");
@@ -230,8 +231,8 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
               <option value="por_vencer">Por vencer</option>
               <option value="vencido">Vencido</option>
               <option value="sin_seguro">Sin póliza</option>
-              <option value="sin_pago">Falta comprobante de pago</option>
-              <option value="impago">Pago vencido</option>
+              <option value="impago">Cuota vencida sin pagar</option>
+              <option value="sin_cupones">Sin cupones cargados</option>
             </Select>
             <Select value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Estado del vehículo">
               <option value="">Activos e inactivos</option>
@@ -286,7 +287,7 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
               </thead>
               <tbody className={tbodyCls}>
                 {visibles.map((v) => {
-                  const href = `/admin/vehiculos/${v.id}/editar`;
+                  const href = hrefVehiculo(v.patente);
                   return (
                     <tr key={v.id} className={rowCls(activeId === v.id, !v.activo ? "opacity-60" : undefined)}>
                       <td className="px-4 py-3 font-mono font-semibold text-navy">
@@ -323,7 +324,9 @@ export default function VehiculosClient({ vehiculos: initial, docux }: { vehicul
                             tone={SEGURO_PILL[v.seguro.estado].tone}
                             title={[
                               v.seguro.vence && `Póliza hasta ${fecha(v.seguro.vence)}`,
-                              v.seguro.pagoHasta ? `Pagado hasta ${fecha(v.seguro.pagoHasta)}${v.seguro.pagoManual ? " (confirmado a mano)" : ""}` : "Sin comprobante de pago",
+                              v.seguro.impagas ? `${v.seguro.impagas} cuota(s) vencida(s) sin pagar` : null,
+                              v.seguro.proximo ? `Próxima cuota: ${fecha(v.seguro.proximo.vence)}` : v.seguro.cuotas.length ? "Cuotas pagas" : "Sin cupones cargados",
+                              v.seguro.ultimoPago && `Último pago: ${fecha(v.seguro.ultimoPago)}`,
                             ].filter(Boolean).join(" · ")}
                           >
                             {SEGURO_PILL[v.seguro.estado].txt}

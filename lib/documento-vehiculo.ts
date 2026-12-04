@@ -8,7 +8,10 @@ import { mismaCompania } from "./companias";
  * seguro de cada vehículo. La lectura solo propone datos: el admin los revisa antes de guardar.
  */
 
-export type ClaseDocVehiculo = "poliza_seguro" | "recibo_seguro" | "vtv" | "cedula" | "otro";
+export type ClaseDocVehiculo = "poliza_seguro" | "cupon_seguro" | "recibo_seguro" | "vtv" | "cedula" | "otro";
+
+/** Una cuota que figura en un cupón del seguro. */
+export type CuotaLeida = { vencimiento: string; monto: number | null; numero: string | null };
 
 export type CamposDocVehiculo = {
   clase: ClaseDocVehiculo;
@@ -26,11 +29,14 @@ export type CamposDocVehiculo = {
   anio: number | null;
   motor: string | null;
   chasis: string | null;
+  /** Cupones: cada cuota con su vencimiento (un archivo puede traer varias). */
+  cuotas: CuotaLeida[];
 };
 
 /** Tipo de Documento (TIPOS_DOCUMENTO) que corresponde a lo leído. */
 export const TIPO_POR_CLASE: Record<ClaseDocVehiculo, string> = {
   poliza_seguro: "seguro_vehiculo",
+  cupon_seguro: "cupon_seguro",
   recibo_seguro: "pago_seguro",
   vtv: "vtv",
   cedula: "cedula",
@@ -38,16 +44,18 @@ export const TIPO_POR_CLASE: Record<ClaseDocVehiculo, string> = {
 };
 
 const PROMPT = `Sos un asistente que lee documentos de vehículos de una empresa de transporte argentina.
-El archivo puede ser una póliza o certificado de cobertura de seguro, un recibo/comprobante de pago del seguro,
+El archivo puede ser una póliza o certificado de cobertura de seguro, uno o varios cupones de pago de las cuotas del
+seguro (avisos de vencimiento para pagar, todavía no pagados), un recibo/comprobante de pago del seguro (ya pagado),
 una VTV/RTO, una cédula verde/azul u otro documento de un camión, semirremolque o acoplado.
 Devolvé SOLO un objeto JSON (sin texto alrededor) con estas claves; usá null si un dato no figura:
 {
-  "clase": "poliza_seguro" | "recibo_seguro" | "vtv" | "cedula" | "otro",
+  "clase": "poliza_seguro" | "cupon_seguro" | "recibo_seguro" | "vtv" | "cedula" | "otro",
+  ("cupon_seguro" = cupón o boleta para pagar una cuota; "recibo_seguro" = constancia de que ya se pagó),
   "compania": nombre de la aseguradora o del organismo emisor,
   "numero": número de póliza (o de certificado/recibo si no hay póliza),
   "vigenciaDesde": "YYYY-MM-DD" inicio de vigencia/cobertura,
-  "vigenciaHasta": "YYYY-MM-DD" fin de vigencia/cobertura o vencimiento (en un recibo o comprobante de pago: hasta cuándo cubre lo pagado, es decir el vencimiento de la próxima cuota o el fin del período pagado),
-  "fechaEmision": "YYYY-MM-DD" fecha de emisión (en un recibo, fecha de pago),
+  "vigenciaHasta": "YYYY-MM-DD" fin de vigencia/cobertura o vencimiento (en un cupón: el vencimiento de la cuota),
+  "fechaEmision": "YYYY-MM-DD" fecha de emisión (en un recibo o comprobante de pago: la fecha en que se pagó),
   "monto": importe total pagado o premio, como número sin separador de miles,
   "cobertura": tipo de cobertura (p. ej. "Responsabilidad civil", "Terceros completo"),
   "titular": asegurado o titular,
@@ -56,11 +64,12 @@ Devolvé SOLO un objeto JSON (sin texto alrededor) con estas claves; usá null s
   "modelo": modelo del vehículo,
   "anio": año del modelo como número,
   "motor": número de motor,
-  "chasis": número de chasis / VIN / cuadro
+  "chasis": número de chasis / VIN / cuadro,
+  "cuotas": en cupones, TODAS las cuotas que figuren: [{ "vencimiento": "YYYY-MM-DD", "monto": número, "numero": "n° de cuota o null" }]; si no es cupón, []
 }
 Si el documento lista varios vehículos, tomá el primero. Copiá motor y chasis exactamente, sin espacios.`;
 
-const CLASES: ClaseDocVehiculo[] = ["poliza_seguro", "recibo_seguro", "vtv", "cedula", "otro"];
+const CLASES: ClaseDocVehiculo[] = ["poliza_seguro", "cupon_seguro", "recibo_seguro", "vtv", "cedula", "otro"];
 
 /** "2026-03-15", "15/03/2026" o "15-03-26" → "YYYY-MM-DD"; null si no es una fecha válida. */
 export function fechaISO(v: unknown): string | null {
@@ -108,7 +117,26 @@ export function parsearDocVehiculo(raw: string): CamposDocVehiculo | null {
     anio: anio != null && Number.isInteger(anio) && anio >= 1950 && anio <= 2100 ? anio : null,
     motor: codigo(j.motor),
     chasis: codigo(j.chasis),
+    cuotas: parsearCuotas(j.cuotas),
   };
+}
+
+/** Cuotas leídas de un cupón: fecha válida, sin repetidas, hasta 24. */
+export function parsearCuotas(v: unknown): CuotaLeida[] {
+  if (!Array.isArray(v)) return [];
+  const out = new Map<string, CuotaLeida>();
+  for (const c of v) {
+    const o = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+    const vencimiento = fechaISO(o.vencimiento);
+    if (!vencimiento) continue;
+    const m = num(o.monto);
+    out.set(vencimiento, {
+      vencimiento,
+      monto: m != null && m > 0 && m < 1e10 ? Math.round(m * 100) / 100 : null,
+      numero: str(o.numero, 20),
+    });
+  }
+  return [...out.values()].sort((a, b) => a.vencimiento.localeCompare(b.vencimiento)).slice(0, 24);
 }
 
 export async function leerDocVehiculo(archivo: Buffer, mediaType: string) {
@@ -116,14 +144,32 @@ export async function leerDocVehiculo(archivo: Buffer, mediaType: string) {
   return { campos: parsearDocVehiculo(r.raw), ...r };
 }
 
-export type EstadoPagoSeguro = "al_dia" | "por_vencer" | "vencido" | "sin_pago";
+export type EstadoPagoSeguro = "al_dia" | "por_vencer" | "impago" | "sin_cupones";
+
+/** Una cuota del seguro (un cupón) y si ya quedó cubierta por un pago. */
+export type CuotaSeguro = {
+  documentoId: string | null;
+  vence: string; // ISO
+  monto: number | null;
+  numero: string | null;
+  pagada: boolean;
+  /** Fecha del pago que la cubre. */
+  pagoFecha: string | null;
+};
+
+export type PagoRegistrado = {
+  documentoId: string | null; // null = fecha declarada antes en la ficha (campo viejo)
+  fecha: string; // ISO
+  monto: number | null;
+  comprobante: boolean; // tiene archivo
+};
 
 export type EstadoSeguro = {
   /**
-   * Al día = póliza vigente Y pago al día (recibo cargado o fecha confirmada a mano).
-   * sin_pago: póliza vigente pero ningún pago registrado; impago: el último pago ya no cubre hoy.
+   * Al día = póliza vigente Y ningún cupón vencido sin pagar. Los cupones dicen cuándo vence cada
+   * cuota; los pagos (comprobante o declarados a mano) las van cancelando, de la más vieja a la más nueva.
    */
-  estado: "al_dia" | "por_vencer" | "vencido" | "sin_seguro" | "sin_pago" | "impago";
+  estado: "al_dia" | "por_vencer" | "vencido" | "sin_seguro" | "sin_cupones" | "impago";
   /** La compañía del vehículo (campo "Compañía de seguro" de la ficha); si está vacío, la de la póliza. */
   compania: string | null;
   /** Compañía según la última póliza cargada, si difiere de `compania` (para avisar). */
@@ -131,55 +177,89 @@ export type EstadoSeguro = {
   vence: string | null; // ISO: fin de vigencia de la póliza
   dias: number | null;
   pago: EstadoPagoSeguro;
-  pagoHasta: string | null; // ISO: hasta cuándo cubre lo pagado
-  pagoDias: number | null;
-  /** El pago al día sale de la fecha confirmada a mano (no de un recibo). */
-  pagoManual: boolean;
+  cuotas: CuotaSeguro[];
+  pagos: PagoRegistrado[];
+  /** Cupones vencidos sin pago. */
+  impagas: number;
+  /** Próximo cupón sin pagar. */
+  proximo: { vence: string; monto: number | null; dias: number } | null;
+  ultimoPago: string | null; // ISO
 };
 
-type DocSeguro = { tipo: string; vencimiento: Date | string | null; fecha?: Date | string | null; emisor?: string | null };
+type DocSeguro = {
+  id?: string;
+  tipo: string;
+  vencimiento: Date | string | null;
+  fecha?: Date | string | null;
+  createdAt?: Date | string | null;
+  emisor?: string | null;
+  monto?: number | null;
+  numero?: string | null;
+  archivoUrl?: string | null;
+};
 
-/** Hasta cuándo cubre un recibo: su vencimiento; si no lo tiene, un mes desde la fecha de pago (cuota mensual). */
-export function coberturaPago(d: DocSeguro): Date | null {
-  if (d.vencimiento) return new Date(d.vencimiento);
-  if (!d.fecha) return null;
-  const f = new Date(d.fecha);
-  return new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, f.getUTCDate()));
-}
+const DIA = 86_400_000;
+const diaUTC = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+/** Días para avisar que un cupón está por vencer. */
+export const AVISO_CUPON_DIAS = 7;
 
 /**
- * Estado del seguro: la póliza (seguro_vehiculo) de vencimiento más lejano dice hasta cuándo hay
- * cobertura; los recibos (pago_seguro) o la fecha confirmada a mano dicen hasta cuándo está pago.
+ * Aplica los pagos a los cupones, del más viejo al más nuevo. Un pago con monto cubre tantos cupones
+ * como alcance (al menos uno); sin monto, cubre un cupón.
  */
+export function aplicarPagos(cupones: Omit<CuotaSeguro, "pagada" | "pagoFecha">[], pagos: PagoRegistrado[]): CuotaSeguro[] {
+  const cuotas: CuotaSeguro[] = [...cupones]
+    .sort((a, b) => a.vence.localeCompare(b.vence))
+    .map((c) => ({ ...c, pagada: false, pagoFecha: null }));
+  let k = 0;
+  for (const p of [...pagos].sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    if (k >= cuotas.length) break;
+    let resto = p.monto;
+    do {
+      cuotas[k].pagada = true;
+      cuotas[k].pagoFecha = p.fecha;
+      if (resto != null && cuotas[k].monto != null) resto -= cuotas[k].monto!;
+      k++;
+    } while (k < cuotas.length && resto != null && cuotas[k].monto != null && resto >= cuotas[k].monto! * 0.99);
+  }
+  return cuotas;
+}
+
 export function estadoSeguro(
   docs: DocSeguro[],
   ciaSeguro: string | null = null,
-  pagoConfirmadoHasta: Date | string | null = null,
+  /** Fecha de pago que se cargó antes en la ficha (campo viejo): cuenta como un pago declarado ese día. */
+  pagoDeclaradoViejo: Date | string | null = null,
   ahora = new Date()
 ): EstadoSeguro {
+  const hoy = diaUTC(ahora);
   const polizas = docs
     .filter((d) => d.tipo === "seguro_vehiculo" && d.vencimiento)
     .sort((a, b) => new Date(b.vencimiento!).getTime() - new Date(a.vencimiento!).getTime());
   const ult = polizas[0];
 
-  const recibo = docs
-    .filter((d) => d.tipo === "pago_seguro")
-    .map(coberturaPago)
-    .filter((f): f is Date => !!f)
-    .sort((a, b) => b.getTime() - a.getTime())[0];
-  const manual = pagoConfirmadoHasta ? new Date(pagoConfirmadoHasta) : null;
-  const pagoManual = !!manual && (!recibo || manual > recibo);
-  const pagoHasta = pagoManual ? manual : recibo ?? null;
-  const ep = pagoHasta ? estadoVencimiento(pagoHasta, "pago_seguro", ahora) : null;
-  const pago: EstadoPagoSeguro = !ep ? "sin_pago" : ep.estado === "vencido" ? "vencido" : ep.estado === "por_vencer" ? "por_vencer" : "al_dia";
-  const datosPago = { pago, pagoHasta: pagoHasta?.toISOString() ?? null, pagoDias: ep?.dias ?? null, pagoManual };
+  const cupones = docs
+    .filter((d) => d.tipo === "cupon_seguro" && d.vencimiento)
+    .map((d) => ({ documentoId: d.id ?? null, vence: new Date(d.vencimiento!).toISOString(), monto: d.monto ?? null, numero: d.numero ?? null }));
+  const pagos: PagoRegistrado[] = docs
+    .filter((d) => d.tipo === "pago_seguro" && (d.fecha || d.createdAt))
+    .map((d) => ({ documentoId: d.id ?? null, fecha: new Date((d.fecha ?? d.createdAt)!).toISOString(), monto: d.monto ?? null, comprobante: !!d.archivoUrl }));
+  if (pagoDeclaradoViejo) pagos.push({ documentoId: null, fecha: new Date(pagoDeclaradoViejo).toISOString(), monto: null, comprobante: false });
+
+  const cuotas = aplicarPagos(cupones, pagos);
+  const impagas = cuotas.filter((c) => !c.pagada && diaUTC(new Date(c.vence)) < hoy).length;
+  const sig = cuotas.find((c) => !c.pagada && diaUTC(new Date(c.vence)) >= hoy);
+  const proximo = sig ? { vence: sig.vence, monto: sig.monto, dias: Math.round((diaUTC(new Date(sig.vence)) - hoy) / DIA) } : null;
+  const pago: EstadoPagoSeguro = !cuotas.length ? "sin_cupones" : impagas ? "impago" : proximo && proximo.dias <= AVISO_CUPON_DIAS ? "por_vencer" : "al_dia";
+  const ultimoPago = pagos.map((p) => p.fecha).sort().at(-1) ?? null;
+  const datosPago = { pago, cuotas, pagos: pagos.sort((a, b) => b.fecha.localeCompare(a.fecha)), impagas, proximo, ultimoPago };
 
   if (!ult) return { estado: "sin_seguro", compania: ciaSeguro, companiaPoliza: null, vence: null, dias: null, ...datosPago };
   const e = estadoVencimiento(ult.vencimiento, "seguro_vehiculo", ahora);
   const estado: EstadoSeguro["estado"] =
     e.estado === "vencido" ? "vencido"
-    : pago === "vencido" ? "impago"
-    : pago === "sin_pago" ? "sin_pago"
+    : pago === "impago" ? "impago"
+    : pago === "sin_cupones" ? "sin_cupones"
     : e.estado === "por_vencer" || pago === "por_vencer" ? "por_vencer"
     : "al_dia";
   return {
@@ -192,11 +272,16 @@ export function estadoSeguro(
   };
 }
 
+export const SELECT_DOC_SEGURO = {
+  id: true, tipo: true, vencimiento: true, fecha: true, createdAt: true, emisor: true, monto: true, numero: true, archivoUrl: true,
+} as const;
+export const TIPOS_SEGURO = ["seguro_vehiculo", "cupon_seguro", "pago_seguro"];
+
 /** Estado del seguro de varios vehículos con una sola consulta. */
 export async function estadosSeguro(vehiculos: { id: string; ciaSeguro: string | null; seguroPagoHasta?: Date | null }[]) {
   const docs = await prisma.documento.findMany({
-    where: { tipo: { in: ["seguro_vehiculo", "pago_seguro"] }, vehiculoId: { in: vehiculos.map((v) => v.id) } },
-    select: { vehiculoId: true, tipo: true, vencimiento: true, fecha: true, emisor: true },
+    where: { tipo: { in: TIPOS_SEGURO }, vehiculoId: { in: vehiculos.map((v) => v.id) } },
+    select: { ...SELECT_DOC_SEGURO, vehiculoId: true },
   });
   const out: Record<string, EstadoSeguro> = {};
   for (const v of vehiculos) {

@@ -27,6 +27,7 @@ const MAX_ARCHIVO = 4 * 1024 * 1024;
 const TIPOS_DOC_VEHICULO = Object.entries(TIPOS_DOCUMENTO).filter(([, t]) => t.aplica === "vehiculo" || t.aplica === "ambos");
 const TIPO_POR_CLASE: Record<ClaseDocVehiculo, string> = {
   poliza_seguro: "seguro_vehiculo",
+  cupon_seguro: "cupon_seguro",
   recibo_seguro: "pago_seguro",
   vtv: "vtv",
   cedula: "cedula",
@@ -34,6 +35,7 @@ const TIPO_POR_CLASE: Record<ClaseDocVehiculo, string> = {
 };
 const NOMBRE_POR_CLASE: Record<ClaseDocVehiculo, string> = {
   poliza_seguro: "Póliza de seguro",
+  cupon_seguro: "Cupón del seguro",
   recibo_seguro: "Recibo de pago del seguro",
   vtv: "VTV",
   cedula: "Cédula",
@@ -53,6 +55,9 @@ const LABEL_CAMPO: Record<CampoVehiculo, string> = {
 type DocForm = { nombre: string; emisor: string; numero: string; fecha: string; vencimiento: string; monto: string; notas: string };
 type NuevoForm = { patente: string; marca: string; modelo: string; anio: string; tipo: string; motor: string; chasis: string };
 type Leido = { archivoUrl: string; archivoTipo: string; campos: CamposDocVehiculo | null; aviso: string | null };
+
+/** El vencimiento es obligatorio en lo que vence (póliza, VTV…) y en los cupones (cuándo vence la cuota). */
+const vtoObligatorio = (tipo: string) => tipo === "cupon_seguro" || (tipo !== "pago_seguro" && TIPOS_DOCUMENTO[tipo]?.alertaDias != null);
 
 const igual = (a: unknown, b: unknown) =>
   String(a ?? "").trim().toUpperCase().replace(/\s/g, "") === String(b ?? "").trim().toUpperCase().replace(/\s/g, "");
@@ -112,6 +117,8 @@ export default function DocVehiculoLector({
           archivoTipo: p.leido.archivoTipo,
           tipo: p.tipo,
           ...p.doc,
+          // Un archivo con varios cupones: una cuota por vencimiento (si se cambió el tipo, no se mandan).
+          cuotas: p.tipo === "cupon_seguro" ? (p.leido.campos?.cuotas ?? []) : [],
           ...(p.vehiculoSel === "nuevo"
             ? { nuevoVehiculo: p.nuevo }
             : { vehiculoId: p.vehiculoSel, actualizar }),
@@ -123,14 +130,17 @@ export default function DocVehiculoLector({
       const cambios = veh
         ? (Object.keys(actualizar) as CampoVehiculo[]).filter((k) => !igual(veh[k], actualizar[k])).map((k) => `${LABEL_CAMPO[k]}: ${actualizar[k]}`)
         : [];
-      const vto = p.doc.vencimiento ? ` · vence ${p.doc.vencimiento.split("-").reverse().join("/")}` : "";
+      const nCuotas = p.tipo === "cupon_seguro" ? (p.leido.campos?.cuotas.length ?? 0) : 0;
+      const vto = nCuotas > 1
+        ? ` · ${nCuotas} cuotas`
+        : p.doc.vencimiento ? ` · vence ${p.doc.vencimiento.split("-").reverse().join("/")}` : "";
       const texto = data.vehiculoCreado
         ? `Vehículo ${p.nuevo.patente} dado de alta y ${p.doc.nombre} registrado${vto}.`
         : `${p.doc.nombre} registrado${vto}.${cambios.length ? ` Vehículo actualizado — ${cambios.join(" · ")}.` : ""}`;
       setOk({ texto, vehiculoId: data.vehiculoId });
       setLeido(null);
       setFase("elegir");
-      if (modo === "nuevo") router.push(`/admin/vehiculos/${data.vehiculoId}/editar`);
+      if (modo === "nuevo") router.push(`/admin/vehiculos/${data.vehiculoId}`);
       else router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar");
@@ -172,7 +182,7 @@ export default function DocVehiculoLector({
       emisor: campos?.compania ?? "",
       numero: campos?.numero ?? "",
       fecha: campos?.fechaEmision ?? campos?.vigenciaDesde ?? "",
-      vencimiento: campos?.vigenciaHasta ?? "",
+      vencimiento: campos?.cuotas[0]?.vencimiento ?? campos?.vigenciaHasta ?? "",
       monto: campos?.monto != null ? String(campos.monto) : "",
       notas: [
         campos?.cobertura && `Cobertura: ${campos.cobertura}`,
@@ -203,7 +213,8 @@ export default function DocVehiculoLector({
     if (!campos) falta.push("los datos del documento");
     if (!sel) falta.push("el vehículo (no se leyó el dominio)");
     if (sel === "nuevo" && !nuevoForm.patente) falta.push("la patente");
-    if (TIPOS_DOCUMENTO[tipoDoc]?.alertaDias !== null && !docForm.vencimiento) falta.push("hasta cuándo cubre / vence");
+    if (vtoObligatorio(tipoDoc) && !docForm.vencimiento) falta.push(tipoDoc === "cupon_seguro" ? "el vencimiento de la cuota" : "hasta cuándo cubre / vence");
+    if (tipoDoc === "pago_seguro" && !docForm.fecha) falta.push("la fecha de pago");
     if (tipoDoc === "seguro_vehiculo" && !docForm.emisor) falta.push("la compañía");
     const patenteDistinta = !!(campos?.patente && veh && !igual(campos.patente, veh.patente));
 
@@ -239,7 +250,7 @@ export default function DocVehiculoLector({
           <FormMessage tone="success">
             {ok.texto}
             {!fijo && modo !== "nuevo" && (
-              <> <Link href={`/admin/vehiculos/${ok.vehiculoId}/editar`} className="font-semibold underline">Ver vehículo</Link></>
+              <> <Link href={`/admin/vehiculos/${ok.vehiculoId}`} className="font-semibold underline">Ver vehículo</Link></>
             )}
           </FormMessage>
         )}
@@ -248,7 +259,7 @@ export default function DocVehiculoLector({
   }
 
   const veh = vehiculos.find((v) => v.id === vehiculoSel) ?? null;
-  const requiereVto = TIPOS_DOCUMENTO[tipo]?.alertaDias !== null;
+  const requiereVto = vtoObligatorio(tipo);
 
   return (
     <form
@@ -281,7 +292,7 @@ export default function DocVehiculoLector({
           <Input type="date" value={doc.fecha} onChange={(e) => setDoc({ ...doc, fecha: e.target.value })} />
         </Field>
         <Field
-          label={tipo === "seguro_vehiculo" ? "Cubierto hasta" : tipo === "pago_seguro" ? "Lo pagado cubre hasta (próxima cuota)" : "Vencimiento"}
+          label={tipo === "seguro_vehiculo" ? "Cubierto hasta" : tipo === "cupon_seguro" ? "Vencimiento de la cuota" : "Vencimiento"}
           required={requiereVto}
         >
           <Input type="date" value={doc.vencimiento} onChange={(e) => setDoc({ ...doc, vencimiento: e.target.value })} required={requiereVto} />
