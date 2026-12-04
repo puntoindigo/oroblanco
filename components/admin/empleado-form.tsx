@@ -21,6 +21,7 @@ type EmpleadoValues = {
   cuit: string;
   categoria: string;
   fechaIngreso: string;
+  fechaBaja: string;
   activo: boolean;
   vehiculoId: string;
   acopladoId: string;
@@ -42,6 +43,7 @@ const EMPTY: EmpleadoValues = {
   cuit: "",
   categoria: "",
   fechaIngreso: "",
+  fechaBaja: "",
   activo: true,
   vehiculoId: "",
   acopladoId: "",
@@ -91,6 +93,7 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
       cuit: v.cuit.trim() || null,
       categoria: v.categoria.trim() || null,
       fechaIngreso: v.fechaIngreso || null,
+      fechaBaja: v.fechaBaja || null,
       activo: v.activo,
       vehiculoId: v.vehiculoId || null,
       acopladoId: v.acopladoId || null,
@@ -162,6 +165,14 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
         <FormSection title="Datos laborales">
           <Field label="Fecha de ingreso">
             <Input type="date" value={v.fechaIngreso} onChange={(e) => set("fechaIngreso", e.target.value)} />
+          </Field>
+          <Field label="Fecha de baja" hint="Al cargarla, el empleado pasa a inactivo.">
+            <Input
+              type="date"
+              value={v.fechaBaja}
+              min={v.fechaIngreso || undefined}
+              onChange={(e) => setV((prev) => ({ ...prev, fechaBaja: e.target.value, activo: e.target.value ? false : prev.activo }))}
+            />
           </Field>
           <Field label="Categoría">
             <Input

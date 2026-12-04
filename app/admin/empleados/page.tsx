@@ -21,6 +21,7 @@ export default async function EmpleadosPage() {
   const empleados = rawEmpleados.map((e) => ({
     ...e,
     fechaIngreso: e.fechaIngreso ? e.fechaIngreso.toISOString() : null,
+    fechaBaja: e.fechaBaja ? e.fechaBaja.toISOString() : null,
   }));
 
   return (

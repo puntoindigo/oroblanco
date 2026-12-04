@@ -62,6 +62,7 @@ model Empleado {
   categoria     String?
   activo        Boolean       @default(true)
   fechaIngreso  DateTime?
+  fechaBaja     DateTime? // fecha en que dejó de trabajar
   cbu           String? // CBU o CVU (22 dígitos) para pagarle
   alias         String? // alias bancario
   vehiculoId    String? // vehículo que maneja habitualmente (camión / tractor)

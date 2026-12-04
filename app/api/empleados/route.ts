@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const body = await req.json();
-  const { nombre, apellido, legajo, cuit, cct, categoria, fechaIngreso, vehiculoId, acopladoId } = body;
+  const { nombre, apellido, legajo, cuit, cct, categoria, fechaIngreso, fechaBaja, vehiculoId, acopladoId } = body;
   if (!nombre) return NextResponse.json({ error: "Nombre requerido" }, { status: 400 });
   const cobro = datosCobro(body);
   if (cobro.error) return NextResponse.json({ error: cobro.error }, { status: 400 });
@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
       cct: cct || null,
       categoria: categoria || null,
       fechaIngreso: fechaIngreso ? new Date(fechaIngreso) : null,
+      fechaBaja: fechaBaja ? new Date(fechaBaja) : null,
       vehiculoId: vehiculoId || null,
       acopladoId: acopladoId || null,
       ...cobro.data,

@@ -33,6 +33,7 @@ type Empleado = {
   cuit: string | null;
   categoria: string | null;
   fechaIngreso: string | null;
+  fechaBaja?: string | null;
   activo: boolean;
   vehiculo: { id: string; patente: string } | null;
   acoplado?: { id: string; patente: string } | null;
@@ -104,6 +105,11 @@ export default function EmpleadosTable({ empleados }: { empleados: Empleado[] })
                 </td>
                 <td className="px-4 py-3">
                   <Pill tone={emp.activo ? "success" : "neutral"}>{emp.activo ? "Activo" : "Inactivo"}</Pill>
+                  {emp.fechaBaja && (
+                    <span className="mt-0.5 block text-xs text-acero">
+                      Baja {new Date(emp.fechaBaja).toLocaleDateString("es-AR", { timeZone: "UTC" })}
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <Link

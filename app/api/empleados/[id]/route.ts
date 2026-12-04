@@ -9,7 +9,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const body = await req.json();
 
-  const { nombre, apellido, cuit, categoria, fechaIngreso, activo, vehiculoId, acopladoId } = body;
+  const { nombre, apellido, cuit, categoria, fechaIngreso, fechaBaja, activo, vehiculoId, acopladoId } = body;
   const data: Record<string, unknown> = {};
   if (nombre !== undefined) data.nombre = nombre;
   if (apellido !== undefined) data.apellido = apellido ?? null;
@@ -17,6 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (categoria !== undefined) data.categoria = categoria ?? null;
   if (activo !== undefined) data.activo = activo;
   if (fechaIngreso !== undefined) data.fechaIngreso = fechaIngreso ? new Date(fechaIngreso) : null;
+  if (fechaBaja !== undefined) data.fechaBaja = fechaBaja ? new Date(fechaBaja) : null;
   const cobro = datosCobro(body);
   if (cobro.error) return NextResponse.json({ error: cobro.error }, { status: 400 });
   Object.assign(data, cobro.data);
