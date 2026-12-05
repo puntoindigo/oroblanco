@@ -48,7 +48,8 @@ export function parsearLoginCms(xml: string): TA {
 
 /** Devuelve un TA vigente (cacheado, o pidiendo uno nuevo). */
 export async function obtenerTA(ambiente: Ambiente, servicio = "wsfe"): Promise<TA> {
-  const cacheKey = K.ta(ambiente);
+  // Un TA por servicio: el de wsfe conserva su clave histórica.
+  const cacheKey = servicio === "wsfe" ? K.ta(ambiente) : K.taServicio(ambiente, servicio);
   const cache = await leerSecreto(cacheKey);
   if (cache) {
     try {

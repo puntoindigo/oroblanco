@@ -12,7 +12,8 @@ import {
   PROVINCIAS_VALIDAS,
   type Borrador,
 } from "@/lib/viaje-rapido";
-import ClienteCombobox from "@/components/admin/cliente-combobox";
+import { ClienteSelectorRapido, CrearClientePorCuit, nombreDeCliente, type ClienteMin } from "@/components/admin/viaje-rapido-cliente";
+import { digitosCuit } from "@/lib/cuit";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton, ActionLink } from "@/components/ui/action";
 import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/form";
@@ -163,6 +164,13 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
     // Si cambió la ruta o la carga y el precio no lo dijo el usuario, re-sugerir tarifa.
     const tocaRuta = ["origen", "destino", "origenLocalidad", "destinoLocalidad", "tipoContenedor", "tipoCarga", "fecha"].some((c) => c in patch);
     if (tocaRuta && b.precioFuente !== "texto" && b.origen && b.destino) void sugerirTarifa(b);
+  }
+
+  /** Cliente recién creado (o encontrado) por CUIT: se asigna a todos los borradores con ese CUIT sin cliente. */
+  function asignarClientePorCuit(cuit: string, c: ClienteMin) {
+    setBorradores((prev) =>
+      prev.map((x) => (x.clienteId || digitosCuit(x.cuit) !== cuit ? x : { ...x, ...patchCliente(x, c) }))
+    );
   }
 
   async function sugerirTarifa(b: BorradorUI) {
@@ -357,6 +365,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
           abierto={abierto?.k === b._k ? abierto.campo : null}
           onAbrir={(campo) => setAbierto(abierto?.k === b._k && abierto.campo === campo ? null : { k: b._k, campo })}
           onCambiar={(patch) => actualizar(b._k, patch)}
+          onClienteCreado={(cuit, c) => asignarClientePorCuit(cuit, c)}
           onQuitar={borradores.length > 1 ? () => setBorradores((p) => p.filter((x) => x._k !== b._k)) : undefined}
         />
       ))}
@@ -379,6 +388,16 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   );
 }
 
+/** Asigna un cliente al borrador y saca el aviso de "CUIT no está en clientes". */
+function patchCliente(b: Borrador, c: ClienteMin): Partial<BorradorUI> {
+  return {
+    clienteId: c.id,
+    cliente: nombreDeCliente(c),
+    cuit: c.cuit ? digitosCuit(c.cuit) : b.cuit,
+    avisos: b.avisos.filter((a) => !/^El CUIT .* no está en clientes$/.test(a) && !a.startsWith("Cliente ambiguo")),
+  };
+}
+
 // ─── Tarjeta de un borrador ──────────────────────────────────────────────────
 
 function TarjetaBorrador({
@@ -389,6 +408,7 @@ function TarjetaBorrador({
   onAbrir,
   onCambiar,
   onQuitar,
+  onClienteCreado,
 }: {
   b: BorradorUI;
   empleados: EmpleadoOpt[];
@@ -397,6 +417,7 @@ function TarjetaBorrador({
   onAbrir: (c: Campo) => void;
   onCambiar: (patch: Partial<BorradorUI>) => void;
   onQuitar?: () => void;
+  onClienteCreado: (cuit: string, c: ClienteMin) => void;
 }) {
   const faltan = camposFaltantes(b);
   const chofer = empleados.find((e) => e.id === b.empleadoId);
@@ -483,6 +504,15 @@ function TarjetaBorrador({
         ))}
       </div>
 
+      {b.cuit && !b.clienteId && abierto !== "cliente" && (
+        <CrearClientePorCuit
+          key={b.cuit}
+          cuit={b.cuit}
+          nombreMensaje={b.cliente}
+          onCreado={(c) => onClienteCreado(digitosCuit(b.cuit), c)}
+        />
+      )}
+
       {abierto && (
         <div className="mt-3 rounded-lg border border-navy/8 bg-blanco p-3">
           <Editor key={abierto} campo={abierto} b={b} empleados={empleados} vehiculos={vehiculos} onCambiar={onCambiar} />
@@ -519,10 +549,12 @@ function Editor({
     case "cliente":
       return (
         <Field label="Cliente" hint={b.cliente && !b.clienteId ? `Se guarda como «${b.cliente}» sin ficha. Elegilo o crealo para vincularlo.` : undefined}>
-          <ClienteCombobox
+          <ClienteSelectorRapido
             value={b.clienteId}
             clienteNombre={b.cliente ?? undefined}
-            onChange={(id, c) => onCambiar({ clienteId: id, cliente: c ? c.empresa?.trim() || c.nombre : null })}
+            cuitSugerido={b.cuit}
+            nombreSugerido={b.cliente}
+            onChange={(c) => onCambiar(c ? patchCliente(b, c) : { clienteId: null, cliente: null })}
           />
         </Field>
       );
