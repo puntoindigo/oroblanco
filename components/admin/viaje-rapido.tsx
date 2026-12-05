@@ -15,6 +15,7 @@ import {
 } from "@/lib/viaje-rapido";
 import { ClienteSelectorRapido, CrearClientePorCuit, nombreDeCliente, type ClienteMin } from "@/components/admin/viaje-rapido-cliente";
 import { digitosCuit } from "@/lib/cuit";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton, ActionLink } from "@/components/ui/action";
 import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/form";
@@ -22,7 +23,7 @@ import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/for
 type EmpleadoOpt = { id: string; nombre: string; apellido: string | null; activo: boolean; vehiculoId: string | null };
 type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string; tipo: string; activo: boolean };
 type BorradorUI = Borrador & { _k: number; vehiculoAuto?: boolean };
-type Creado = { id: string; cliente: string; destino: string; fecha: string | null; linkChofer: string | null };
+type Creado = { id: string; numero: number; cliente: string; destino: string; fecha: string | null; linkChofer: string | null };
 type Campo = "cliente" | "origen" | "destino" | "fecha" | "precio" | "chofer" | "vehiculo" | "carga";
 
 // ─── Formatos ────────────────────────────────────────────────────────────────
@@ -241,12 +242,12 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
           </p>
         </Panel>
         <ul className="space-y-2">
-          {creados.map((v, i) => (
+          {creados.map((v) => (
             <li key={v.id}>
               <Panel className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <Link href={`/admin/viajes/${v.id}`} className="min-w-0 text-sm hover:underline">
                   <span className="font-semibold text-navy">
-                    #{i + 1} · {v.destino}
+                    <span className="font-mono">{formatNumeroViaje(v.numero)}</span> · {v.destino}
                   </span>
                   <span className="block truncate text-acero">
                     {v.cliente}
@@ -257,7 +258,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
                   <div className="flex shrink-0 gap-2">
                     <CopiarLink link={v.linkChofer} />
                     <a
-                      href={`https://wa.me/?text=${encodeURIComponent(`Viaje a ${v.destino}: ${v.linkChofer}`)}`}
+                      href={`https://wa.me/?text=${encodeURIComponent(`Viaje ${formatNumeroViaje(v.numero)} a ${v.destino}: ${v.linkChofer}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-navy/12 bg-white px-3 text-sm text-navy-light hover:bg-blanco"

@@ -16,7 +16,7 @@ export async function POST(
 
   /* eslint-disable @typescript-eslint/no-unused-vars */
   const {
-    id: _id, createdAt: _c, updatedAt: _u, utmSource: _s, utmCampaign: _cam,
+    id: _id, numero: _n, createdAt: _c, updatedAt: _u, utmSource: _s, utmCampaign: _cam,
     trackingToken: _t, ubicacionLat: _la, ubicacionLng: _ln, ubicacionAt: _at,
     ...rest
   } = original;

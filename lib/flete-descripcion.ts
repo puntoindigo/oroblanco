@@ -114,7 +114,7 @@ export function localidadConProvincia(texto: string): { lugar: string; provincia
 
 // "flete(s)" seguido de a/hasta/para | desde | local. Lo que sigue al lugar (importe, "cada viaje", "x 3") se corta.
 const RE_FLETE = /\bfletes?\s+(?:(local(?:es)?)\b|(desde)\s+(.+)|(a|al|hasta|para)\s+(.+))/i;
-const CORTE = /\s*(?:\$|\d{1,3}(?:\.\d{3})+|\b\d+\s*(?:x|viajes?|fc|fletes?)\b|\bx\s*\d|\bcada\b|\bpor\b|\bde\s+\$|\bcon\b|\bcontenedor|\bcont\.|[()\n;·|]|\s-\s|\s+y\s+(?:\d|vuelta)|$)/i;
+const CORTE = /\s*(?:\$|\d{1,3}(?:\.\d{3})+|\b\d+\s*(?:x|viajes?|fc|fletes?)\b|\bx\s*\d|\bcada\b|\bpor\b|\bde\s+\$|\bcon\b|\bdesde\b|\bpara\b|\bhoy\b|\bmañana\b|\bpasado\b|\bel\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|\d)|\bcontenedor|\bcont\.|[()\n;·|]|\s-\s|\s+y\s+(?:\d|vuelta)|$)/i;
 
 /**
  * Parsea "Flete a Córdoba", "3 Fc de Flete a Córdoba 1.400.000 cada viaje", "FLETE DESDE LINCOLN",
@@ -142,4 +142,40 @@ export function parsearFlete(texto: string | null | undefined): FleteDescripcion
 export function textoRuta(f: Pick<FleteDescripcion, "origen" | "destino" | "provinciaOrigen" | "provinciaDestino">): string {
   const lado = (lugar: string, prov: string | null) => (prov && norm(prov) !== norm(lugar) && lugar !== "CABA" ? `${lugar} (${prov})` : lugar);
   return `${lado(f.origen, f.provinciaOrigen)} → ${lado(f.destino, f.provinciaDestino)}`;
+}
+
+/** Lo que usa el alta rápida: provincia + localidad de origen y destino (Borrador de lib/viaje-rapido.ts). */
+type LugaresBorrador = {
+  origen: string | null;
+  origenLocalidad: string | null;
+  destino: string | null;
+  destinoLocalidad: string | null;
+  avisos: string[];
+};
+
+/**
+ * Alta rápida: si el texto dice "flete a X" / "flete desde X" / "flete local", aplica la regla del dueño.
+ * El lado Rosario solo completa lo que falte (si el mensaje dijo otro origen, manda el mensaje); el lado X
+ * pisa lo interpretado si la localidad se reconoce, y si no completa la localidad y pide la provincia.
+ */
+export function aplicarFlete<T extends LugaresBorrador>(b: T, texto: string): T {
+  const f = parsearFlete(texto);
+  if (!f) return b;
+  const r = { ...b, avisos: [...b.avisos] };
+  const fijar = (lado: "origen" | "destino", lugar: string, prov: string | null, esBase: boolean) => {
+    const loc = (prov && norm(lugar) === norm(prov)) || lugar === "CABA" ? null : lugar;
+    if (prov && (!esBase || !r[lado])) {
+      r[lado] = prov;
+      r[`${lado}Localidad`] = loc;
+      // Ya se sabe la provincia: fuera el aviso del lector básico sobre ese lugar.
+      r.avisos = r.avisos.filter((a) => !(a.startsWith("No sé de qué provincia es") && norm(a).endsWith(norm(lugar))));
+    } else if (!prov && !r[lado]) {
+      r[`${lado}Localidad`] = loc;
+      const aviso = `No sé de qué provincia es "${lugar}"`;
+      if (!r.avisos.includes(aviso)) r.avisos.push(aviso);
+    }
+  };
+  fijar("origen", f.origen, f.provinciaOrigen, f.tipo !== "desde");
+  fijar("destino", f.destino, f.provinciaDestino, f.tipo !== "a");
+  return r;
 }

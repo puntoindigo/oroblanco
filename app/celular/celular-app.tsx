@@ -18,6 +18,7 @@ import {
   usePermisoGps,
   type Entorno,
 } from "./pasos";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 
 /** Cada cuánto se manda la ubicación: seguido con viaje, de vez en cuando sin viaje (para "última señal"). */
 const INTERVALO_VIAJE_MS = 30_000;
@@ -28,7 +29,7 @@ type Estado = {
   nombre: string;
   camion: string | null;
   chofer: string | null;
-  viaje: { id: string; estado: string; origen: string; destino: string; contenedor: string | null; token: string | null } | null;
+  viaje: { id: string; numero?: number; estado: string; origen: string; destino: string; contenedor: string | null; token: string | null } | null;
 };
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
@@ -343,7 +344,12 @@ function Principal({
         (estado.viaje ? (
           <>
             <Tarjeta>
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Viaje actual</div>
+              <div className="mb-1 flex items-baseline justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-white/50">
+                Viaje actual
+                {estado.viaje.numero != null && (
+                  <span className="font-mono text-sm normal-case tracking-normal text-[#E8C96A]">{formatNumeroViaje(estado.viaje.numero)}</span>
+                )}
+              </div>
               <div className="text-xl font-bold leading-snug break-words">
                 {estado.viaje.origen} <span className="text-[#C9A84C]">→</span> {estado.viaje.destino}
               </div>

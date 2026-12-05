@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { ESTADO_VIAJE_LABELS } from "@/lib/constants";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 
 export async function GET() {
   const session = await getSession();
@@ -12,10 +13,11 @@ export async function GET() {
     orderBy: { fecha: "desc" },
   });
 
-  const header = "Fecha,Cliente,Empresa,Tel,Email,Origen,Destino,Tipo Carga,Peso VGM (tn),Tara (tn),Precio (ARS),Estado,Nro Remito,Vehículo\n";
+  const header = "Viaje,Fecha,Cliente,Empresa,Tel,Email,Origen,Destino,Tipo Carga,Peso VGM (tn),Tara (tn),Precio (ARS),Estado,Nro Remito,Vehículo\n";
   const rows = viajes
     .map((v) =>
       [
+        formatNumeroViaje(v.numero),
         v.fecha ? new Date(v.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" }) : "",
         v.cliente,
         v.empresa ?? "",

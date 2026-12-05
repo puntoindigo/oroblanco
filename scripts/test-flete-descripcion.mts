@@ -1,7 +1,7 @@
 // Tests puros de lib/flete-descripcion.ts (regla del dueño: "Flete a X" = Rosario → X, "Flete desde X" = X → Rosario,
 // "Flete local" = Rosario → Rosario) y de lib/viaje-numero.ts (número visible V-0012 y buscador).
 // Uso: npx tsx scripts/test-flete-descripcion.mts
-import { localidadConProvincia, parsearFlete, textoRuta } from "../lib/flete-descripcion";
+import { aplicarFlete, localidadConProvincia, parsearFlete, textoRuta } from "../lib/flete-descripcion";
 import { coincideBusquedaViaje, formatNumeroViaje, parseNumeroViaje } from "../lib/viaje-numero";
 
 let fallas = 0;
@@ -53,6 +53,19 @@ eq(localidadConProvincia("  "), { lugar: "", provincia: null }, "vacío");
 
 eq(textoRuta(parsearFlete("Flete a Río Segundo")!), "Rosario (Santa Fe) → Río Segundo (Córdoba)", "texto de la sugerencia");
 eq(textoRuta(parsearFlete("Flete a Córdoba")!), "Rosario (Santa Fe) → Córdoba", "no repite provincia = lugar");
+
+eq(parsearFlete("flete a Córdoba desde Villa Constitución mañana")?.destino, "Córdoba", "corta en 'desde'");
+eq(parsearFlete("Flete a Lincoln para Fc el lunes")?.destino, "Lincoln", "corta en 'para'");
+
+// ── Alta rápida (borrador con provincia + localidad)
+const vacio = { origen: null, origenLocalidad: null, destino: null, destinoLocalidad: null, avisos: [] as string[] };
+eq(aplicarFlete(vacio, "Flete local para Fc 350.000"), { ...vacio, origen: "Santa Fe", origenLocalidad: "Rosario", destino: "Santa Fe", destinoLocalidad: "Rosario" }, "rápido: local completa Rosario → Rosario");
+eq(aplicarFlete(vacio, "flete desde Lincoln"), { ...vacio, origen: "Buenos Aires", origenLocalidad: "Lincoln", destino: "Santa Fe", destinoLocalidad: "Rosario" }, "rápido: desde X → Rosario");
+eq(aplicarFlete({ ...vacio, destinoLocalidad: "Río Segundo", avisos: ['No sé de qué provincia es "Río Segundo"'] }, "flete a Río Segundo"),
+  { ...vacio, origen: "Santa Fe", origenLocalidad: "Rosario", destino: "Córdoba", destinoLocalidad: "Río Segundo" }, "rápido: a X reconocida, saca el aviso viejo");
+eq(aplicarFlete({ ...vacio, origen: "Santa Fe", origenLocalidad: "Villa Constitución" }, "flete a Córdoba")?.origenLocalidad, "Villa Constitución", "rápido: no pisa un origen dicho");
+eq(aplicarFlete(vacio, "flete a Pueblo Raro").avisos, ['No sé de qué provincia es "Pueblo Raro"'], "rápido: desconocida pide provincia");
+eq(aplicarFlete(vacio, "3 viajes a Córdoba"), vacio, "rápido: sin 'flete' no cambia nada");
 
 // ── Número de viaje
 eq(formatNumeroViaje(12), "V-0012", "V-0012");

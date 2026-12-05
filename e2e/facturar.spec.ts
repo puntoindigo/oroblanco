@@ -20,5 +20,8 @@ test("lista los viajes sin factura del seed y copia el pedido para la contadora"
   // La contadora pide fecha y ORIGEN (provincia) de cada viaje (Convenio Multilateral).
   expect(copiado).toMatch(/Santa Fe|Buenos Aires/);
   expect(copiado).toMatch(/\d{1,2}\/\d{1,2}/);
+  // Cada viaje con su número: los viajes iguales (mismo cliente, ruta e importe) no parecen duplicados.
+  expect(copiado).toMatch(/Viaje V-\d{4}/);
+  await expect(page.getByText(/no son duplicados/).first()).toBeVisible();
   expect(erroresConsola).toEqual([]);
 });

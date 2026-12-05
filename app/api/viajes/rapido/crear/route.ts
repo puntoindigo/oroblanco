@@ -3,7 +3,7 @@ import { getSession } from "@/lib/session";
 import { LINK_CHOFER_BASE } from "@/lib/viaje-rapido";
 import { crearDesdeBorradores, ErrorValidacion } from "@/lib/viaje-rapido-server";
 
-/** POST { borradores: Borrador[], texto? } → { viajes: [{ id, cliente, destino, fecha, linkChofer }] } */
+/** POST { borradores: Borrador[], texto? } → { viajes: [{ id, numero, cliente, destino, fecha, linkChofer }] } */
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       viajes: creados.map((v) => ({
         id: v.id,
+        numero: v.numero,
         cliente: v.cliente,
         destino: v.destino,
         fecha: v.fecha,
