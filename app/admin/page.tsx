@@ -6,7 +6,7 @@ import { resumenVencimientos } from "@/lib/vencimientos-server";
 import { alertasMantenimiento } from "@/lib/mantenimiento";
 import { listarCuentas } from "@/lib/cuenta-corriente";
 import { viajesPorFacturar } from "@/lib/facturar";
-import { resumenSeguros } from "@/lib/seguros";
+import { resumenSegurosCacheado } from "@/lib/seguros-cache";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
 import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
 import { PageContainer } from "@/components/ui/page-header";
@@ -58,7 +58,8 @@ async function getDatos() {
     listarCuentas().catch(() => null),
     resumenVencimientos().catch(() => null),
     alertasMantenimiento().catch(() => []),
-    resumenSeguros().catch(() => null),
+    // Cacheado 10 min; las rutas de documentos/vehículos/empleados/seguros lo invalidan (tag "seguros").
+    resumenSegurosCacheado().catch(() => null),
   ]);
   return { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora: Date.now() };
 }

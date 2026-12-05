@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { datosCobro } from "@/lib/cuenta-bancaria";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -32,6 +33,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   try {
     const emp = await prisma.empleado.update({ where: { id }, data });
+    invalidarSeguros();
     return NextResponse.json(emp);
   } catch (e) {
     const code = (e as { code?: string }).code;
@@ -56,5 +58,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     }
     throw e;
   }
+  invalidarSeguros();
   return NextResponse.json({ ok: true });
 }

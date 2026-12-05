@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseFechaDoc } from "@/lib/vencimientos";
 import { montoSeguro } from "@/lib/seguros-calculo";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 const texto = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -46,5 +47,6 @@ export async function POST(req: NextRequest) {
       notas: "Cargado desde Seguros",
     })),
   });
+  invalidarSeguros();
   return NextResponse.json({ creados: r.count }, { status: 201 });
 }

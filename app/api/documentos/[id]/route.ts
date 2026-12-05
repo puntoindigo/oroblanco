@@ -5,6 +5,7 @@ import { esNoEncontrado, logBorrado } from "@/lib/auditoria";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
 import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
 import { borrarArchivoBlob } from "@/lib/eir";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -66,6 +67,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (antes?.vehiculoId !== doc.vehiculoId) await sincronizarCiaSeguro(antes?.vehiculoId);
   }
   const { archivoUrl, ...publico } = doc;
+  invalidarSeguros();
   return NextResponse.json({ ...publico, tieneArchivo: !!archivoUrl });
 }
 
@@ -86,5 +88,6 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   if (doc.archivoUrl && !(await prisma.documento.count({ where: { archivoUrl: doc.archivoUrl } }))) {
     await borrarArchivoBlob(doc.archivoUrl, "documentos");
   }
+  invalidarSeguros();
   return NextResponse.json({ ok: true });
 }

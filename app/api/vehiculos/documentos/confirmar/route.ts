@@ -5,6 +5,7 @@ import { getSession } from "@/lib/session";
 import { esUrlBlob, normalizarPatente } from "@/lib/eir";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
 import { parsearCuotas, sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 const TIPOS_ARCHIVO = ["application/pdf", "image/jpeg", "image/png"];
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
       return { documentoId, vehiculoId, vehiculoCreado, cuotas: filas.length };
     });
     if (tipo === "seguro_vehiculo") await sincronizarCiaSeguro(resultado.vehiculoId);
+    invalidarSeguros();
     return NextResponse.json({ ok: true, ...resultado }, { status: 201 });
   } catch (e) {
     if (e instanceof Invalido) return NextResponse.json({ error: e.message }, { status: 400 });
