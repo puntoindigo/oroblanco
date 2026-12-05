@@ -23,7 +23,7 @@ test("pegar el mensaje de WhatsApp crea 3 viajes a Córdoba de $1.400.000", asyn
   const chipCliente = page.getByRole("button", { name: /^Cliente/i });
   if (await chipCliente.getByText("Falta").count()) {
     await chipCliente.click();
-    await page.getByPlaceholder("Buscar cliente por nombre o empresa...").fill("Fc");
+    await page.getByPlaceholder("Buscar por nombre o CUIT").fill("Fc");
     await page.getByRole("button", { name: /Fc Log[ií]stica/i }).first().click();
   }
   await expect(chipCliente).toContainText(/Fc Log[ií]stica|FC LOGISTICA/i);
