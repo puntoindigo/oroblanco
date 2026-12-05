@@ -5,6 +5,18 @@
 
 import type { EstadoSeguro } from "./documento-vehiculo";
 import { estadoVencimiento, fechaCorta, textoDias } from "./vencimientos";
+import { numeroAR } from "./comprobantes-arca";
+
+/**
+ * Importe de un pago de seguro tal como lo escribe el usuario: "1.500,50", "1500.50", "1.500", 1500.5.
+ * null si vino vacío, "invalido" si no se entiende o está fuera de rango.
+ */
+export function montoSeguro(v: unknown): number | null | "invalido" {
+  if (v == null || (typeof v === "string" && !v.trim())) return null;
+  const n = typeof v === "number" ? v : typeof v === "string" ? numeroAR(v) : null;
+  if (n == null || !Number.isFinite(n) || n < 0 || n > 1e10) return "invalido";
+  return Math.round(n * 100) / 100;
+}
 
 /** Semáforo de la planilla. "por_vencer" = vence en 30 días o menos (cupones: los días de aviso de cuotas). */
 export type EstadoPlanilla = "al_dia" | "por_vencer" | "vencido" | "sin_datos";

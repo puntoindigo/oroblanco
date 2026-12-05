@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseFechaDoc } from "@/lib/vencimientos";
+import { montoSeguro } from "@/lib/seguros-calculo";
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 const texto = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -23,9 +24,8 @@ export async function POST(req: NextRequest) {
   if (!vencimiento || vencimiento === "invalida") return NextResponse.json({ error: "Falta la vigencia (hasta cuándo cubre)" }, { status: 400 });
   const fecha = parseFechaDoc(b.fecha);
   if (fecha === "invalida") return NextResponse.json({ error: "Fecha de pago inválida" }, { status: 400 });
-  const montoTxt = b.monto != null && b.monto !== "" ? String(b.monto).replace(/\./g, "").replace(",", ".") : "";
-  const monto = montoTxt ? Number(montoTxt) : null;
-  if (monto != null && (!Number.isFinite(monto) || monto < 0 || monto > 1e10)) return NextResponse.json({ error: "Importe inválido" }, { status: 400 });
+  const monto = montoSeguro(b.monto);
+  if (monto === "invalido") return NextResponse.json({ error: "Importe inválido" }, { status: 400 });
   const emisor = texto(b.emisor, 120);
   const numero = texto(b.numero, 60);
 

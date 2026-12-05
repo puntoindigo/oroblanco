@@ -8,6 +8,7 @@ import {
   contarResumen,
   esChofer,
   filaVehiculo,
+  montoSeguro,
   ordenarPorEstado,
   peorEstado,
   planillaCSV,
@@ -140,6 +141,20 @@ ok(/Choferes sin seguro AP vigente \(2\)/.test(txt) && /Díaz, Luis \(venció/.t
 ok(/Choferes sin ART vigente \(1\)\*\n• Gómez; Ana/.test(txt), "choferes sin ART");
 ok(!txt.includes("AA123BB"), "no menciona los que están al día");
 ok(textoResumen([vs[0]], [], AHORA).includes("Todo al día."), "todo al día");
+
+// ── Importe del pago de AP (antes "1500.50" quedaba en 150050)
+const eq = (a: unknown, b: unknown, m: string) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} (${JSON.stringify(a)})`);
+eq(montoSeguro("1500.50"), 1500.5, "1500.50 → 1500,5");
+eq(montoSeguro("1.500,50"), 1500.5, "1.500,50 → 1500,5");
+eq(montoSeguro("1.500"), 1500, "1.500 → 1500 (miles)");
+eq(montoSeguro("$ 25.000"), 25000, "$ 25.000 → 25000");
+eq(montoSeguro("1500"), 1500, "1500");
+eq(montoSeguro(1500.5), 1500.5, "número tal cual");
+eq(montoSeguro(""), null, "vacío → null");
+eq(montoSeguro(null), null, "null → null");
+eq(montoSeguro("abc"), "invalido", "texto → inválido");
+eq(montoSeguro("-5"), "invalido", "negativo → inválido");
+eq(montoSeguro("1.500.50"), "invalido", "puntos mezclados → inválido");
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : "\nTodo OK");
 process.exit(fallas ? 1 : 0);
