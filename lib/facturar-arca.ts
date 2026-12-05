@@ -57,7 +57,11 @@ export type BorradorFactura = {
 };
 
 /** Lectura de la IA, ya validada (null en lo que no leyó). */
-export type LecturaFactura = Partial<{ [K in keyof BorradorFactura]: BorradorFactura[K] | null }> & { cuitEmisor?: string | null };
+export type LecturaFactura = Partial<{ [K in keyof BorradorFactura]: BorradorFactura[K] | null }> & {
+  cuitEmisor?: string | null;
+  /** Descripción / concepto del ítem ("Flete a Córdoba"): de ahí sale el origen/destino sugerido. */
+  descripcion?: string | null;
+};
 
 /**
  * Arma el borrador: parte de lo esperado por los viajes elegidos, encima lo que leyó la IA y, para
@@ -102,7 +106,8 @@ Devolvé SOLO un objeto JSON (sin texto alrededor), con null en lo que no figure
   "neto": importe neto gravado (número),
   "iva": total de IVA (número),
   "total": importe total (número),
-  "cae": número de CAE
+  "cae": número de CAE,
+  "descripcion": descripción o concepto del ítem facturado, tal cual figura (p. ej. "Flete a Córdoba")
 }`;
 
 function texto(v: unknown, max = 200): string | null {
@@ -156,6 +161,7 @@ export function parsearLecturaFactura(raw: string): LecturaFactura | null {
     montoNeto: importe(j.neto),
     iva: importe(j.iva),
     total: importe(j.total),
+    descripcion: texto(j.descripcion, 300),
   };
 }
 

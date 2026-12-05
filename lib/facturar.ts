@@ -35,7 +35,7 @@ export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()
   const viajes = await prisma.viaje.findMany({
     where: wherePorFacturar(incluirOtros, ahora),
     select: {
-      id: true, estado: true, fecha: true, createdAt: true, origen: true, destino: true, contenedorNum: true,
+      id: true, numero: true, estado: true, fecha: true, createdAt: true, origen: true, destino: true, contenedorNum: true,
       precio: true, precioConIva: true, cliente: true, empresa: true, clienteId: true,
       clienteRel: { select: { nombre: true, empresa: true, cuit: true, condicionIva: true } },
     },
@@ -47,6 +47,7 @@ export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()
     const cuit = soloDigitosCuit(c?.cuit);
     return {
       id: v.id,
+      numero: v.numero,
       estado: v.estado,
       fecha: (v.fecha ?? v.createdAt).toISOString(),
       origen: v.origen,

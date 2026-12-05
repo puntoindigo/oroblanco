@@ -14,6 +14,7 @@ import { Pill } from "@/components/ui/pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { fechaAR } from "@/lib/imagen-cliente";
 import { requireSession } from "@/lib/require-session";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 
 export default async function EditarViajePage({
   params,
@@ -70,6 +71,7 @@ export default async function EditarViajePage({
         title={titulo}
         description={
           <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-sm font-semibold text-navy">{formatNumeroViaje(viaje.numero)}</span>
             <Pill className={ESTADO_VIAJE_COLORS[viaje.estado]}>{ESTADO_VIAJE_LABELS[viaje.estado] ?? viaje.estado}</Pill>
             <span>{cliente}</span>
             {viaje.contenedorNum && <span className="font-mono text-xs">{viaje.contenedorNum}</span>}

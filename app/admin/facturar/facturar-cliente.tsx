@@ -9,10 +9,12 @@ import { ActionButton } from "@/components/ui/action";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
 import {
-  csvPlanilla, cuitConGuiones, fechaDia, nombrePlanilla, pesos, sumar, textoPedido,
+  avisoMismoImporte, csvPlanilla, cuitConGuiones, viajesMismoImporte, fechaDia, nombrePlanilla, pesos, sumar, textoPedido,
   type FilaFacturar, type GrupoCliente,
 } from "@/lib/facturar-calculo";
 import type { BorradorFactura } from "@/lib/facturar-arca";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
+import type { FleteDescripcion } from "@/lib/flete-descripcion";
 
 export type FacturaAdjunta = {
   id: string;
@@ -21,6 +23,8 @@ export type FacturaAdjunta = {
   razonSocial: string;
   total: number;
   viajes: number;
+  /** Números de los viajes que cubre ("V-0012"), para distinguir facturas iguales (mismo cliente e importe). */
+  numerosViajes: string[];
   tieneArchivo: boolean;
 };
 
@@ -144,12 +148,23 @@ export function FacturarCliente({
     fd.set("esperado", JSON.stringify(esperado));
     try {
       const res = await fetch("/api/facturar/leer", { method: "POST", body: fd });
-      const data = (await res.json().catch(() => ({}))) as { borrador?: BorradorFactura; avisos?: string[]; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        borrador?: BorradorFactura;
+        avisos?: string[];
+        error?: string;
+        flete?: FleteDescripcion | null;
+      };
       if (!res.ok || !data.borrador) {
         setAdjunto((a) => a && { ...a, estado: "confirmar", error: data.error ?? "No se pudo leer el archivo" });
         return;
       }
-      setAdjunto((a) => a && { ...a, estado: "confirmar", borrador: aTexto(data.borrador!), avisos: data.avisos ?? [] });
+      const avisos = [...(data.avisos ?? [])];
+      // "Flete a/desde/local" en la factura: el origen (provincia) tiene que ser el de los viajes elegidos.
+      const provFactura = data.flete?.provinciaOrigen;
+      if (provFactura && p.filas.some((f) => f.provinciaOrigen && f.provinciaOrigen !== provFactura)) {
+        avisos.push(`El origen de la factura (${provFactura}) no coincide con el de algún viaje elegido.`);
+      }
+      setAdjunto((a) => a && { ...a, estado: "confirmar", borrador: aTexto(data.borrador!), avisos });
     } catch {
       setAdjunto((a) => a && { ...a, estado: "confirmar", error: "Sin conexión: completá los datos a mano." });
     }
@@ -222,6 +237,7 @@ export function FacturarCliente({
         const t = sumar(filas);
         const todosElegidos = filas.length === g.viajes.length;
         const sinPrecio = filas.some((f) => f.sinPrecio);
+        const mismoImporte = avisoMismoImporte(viajesMismoImporte(filas));
         return (
           <Panel key={g.clave} padded={false}>
             <div className="flex items-start justify-between gap-3 border-b border-navy/8 px-4 py-3">
@@ -255,10 +271,11 @@ export function FacturarCliente({
                     className="mt-1 size-4 shrink-0 accent-navy"
                     checked={!fuera.has(v.id)}
                     onChange={() => alternar(v.id)}
-                    aria-label={`Incluir viaje del ${fechaDia(v.fecha)}`}
+                    aria-label={`Incluir viaje ${formatNumeroViaje(v.numero)} del ${fechaDia(v.fecha)}`}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                      <span className="font-mono text-xs font-semibold text-navy-light">{formatNumeroViaje(v.numero)}</span>
                       <span className="font-medium text-navy">{fechaDia(v.fecha)}</span>
                       <a href={`/admin/viajes/${v.id}`} className="truncate text-navy-light hover:underline">
                         {v.provinciaOrigen || v.origen} → {v.destino}
@@ -293,6 +310,7 @@ export function FacturarCliente({
               ))}
             </ul>
 
+            {mismoImporte && <p className="px-4 pb-1 text-xs text-acero">{mismoImporte}</p>}
             {sinPrecio && (
               <p className="px-4 pb-1 text-xs text-amber-700">Hay viajes sin precio: completalo en el viaje o avisale el importe a la contadora.</p>
             )}
@@ -332,7 +350,8 @@ export function FacturarCliente({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-navy">{f.comprobante} · {f.razonSocial}</div>
                   <div className="text-xs text-acero">
-                    {fechaDia(f.fecha)} · {pesos(f.total)} · {f.viajes} viaje{f.viajes !== 1 ? "s" : ""}
+                    {fechaDia(f.fecha)} · {pesos(f.total)} ·{" "}
+                    {f.numerosViajes.length ? <span className="font-mono">{f.numerosViajes.join(", ")}</span> : `${f.viajes} viaje${f.viajes !== 1 ? "s" : ""}`}
                   </div>
                 </div>
                 {f.tieneArchivo && (
@@ -422,7 +441,7 @@ function Confirmacion({
             <ul className="mt-3 space-y-0.5 text-xs text-acero">
               {adjunto.filas.map((f) => (
                 <li key={f.id}>
-                  {fechaDia(f.fecha)} · {f.provinciaOrigen || f.origen} → {f.destino} · {pesos(f.total)}
+                  <span className="font-mono">{formatNumeroViaje(f.numero)}</span> · {fechaDia(f.fecha)} · {f.provinciaOrigen || f.origen} → {f.destino} · {pesos(f.total)}
                 </li>
               ))}
             </ul>

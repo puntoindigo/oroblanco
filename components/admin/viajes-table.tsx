@@ -6,7 +6,9 @@ import Link from "next/link";
 import { ESTADO_VIAJE_LABELS, ESTADO_VIAJE_COLORS } from "@/lib/constants";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
-import { Route } from "lucide-react";
+import { Route, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { coincideBusquedaViaje, formatNumeroViaje } from "@/lib/viaje-numero";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ActionLink } from "@/components/ui/action";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls, tdCls } from "@/components/ui/table-shell";
@@ -16,6 +18,7 @@ import { FiltroChips } from "@/components/admin/filtro-chips";
 type Vehiculo = { patente: string; marca: string; modelo: string } | null;
 type Viaje = {
   id: string;
+  numero: number;
   estado: string;
   fecha: Date | null;
   origen: string;
@@ -68,12 +71,21 @@ export default function ViajesTable({
   const params = { estado: filtro || undefined, periodo: periodo === "mes" ? undefined : periodo };
   const [changingId, setChangingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const buscando = q.trim() !== "";
 
   const enPeriodo = useMemo(() => {
     const desde = periodo === "mes" ? inicioMes(0) : periodo === "3m" ? inicioMes(2) : null;
     return viajes.filter((v) => !desde || (v.fecha && new Date(v.fecha) >= desde));
   }, [viajes, periodo]);
-  const filtered = useMemo(() => enPeriodo.filter((v) => !filtro || v.estado === filtro), [enPeriodo, filtro]);
+  // Buscando ("V-12", "12", "Córdoba") se busca en todos los viajes, sin filtro de período ni estado.
+  const filtered = useMemo(
+    () =>
+      buscando
+        ? viajes.filter((v) => coincideBusquedaViaje(v, q))
+        : enPeriodo.filter((v) => !filtro || v.estado === filtro),
+    [buscando, viajes, q, enPeriodo, filtro]
+  );
 
   const listItems = useMemo(
     () => filtered.map((v) => ({ id: v.id, href: `/admin/viajes/${v.id}` })),
@@ -113,34 +125,49 @@ export default function ViajesTable({
 
   return (
     <div className="space-y-4">
-      {/* Filtros: período y estado como chips, guardados en la URL (?periodo=&estado=) */}
-      <FiltroChips
-        ruta="/admin/viajes"
-        params={params}
-        param="periodo"
-        label="Período"
-        tone="navy"
-        activo={periodo === "mes" ? "" : periodo}
-        chips={PERIODOS.map((p) => ({ value: p.value === "mes" ? "" : p.value, label: p.label }))}
-      />
-      <FiltroChips
-        ruta="/admin/viajes"
-        params={params}
-        param="estado"
-        label="Estado"
-        activo={filtro}
-        ocultarVacios
-        chips={ESTADOS_FILTER.map((e) => ({
-          value: e.value,
-          label: e.label,
-          count: e.value ? enPeriodo.filter((v) => v.estado === e.value).length : enPeriodo.length,
-        }))}
-      />
+      <label className="relative block max-w-sm">
+        <span className="sr-only">Buscar viaje</span>
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-acero" aria-hidden />
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Buscar: V-12, cliente o destino"
+          className="h-10 pl-8"
+        />
+      </label>
+      {!buscando && (
+        <>
+        {/* Filtros: período y estado como chips, guardados en la URL (?periodo=&estado=) */}
+        <FiltroChips
+          ruta="/admin/viajes"
+          params={params}
+          param="periodo"
+          label="Período"
+          tone="navy"
+          activo={periodo === "mes" ? "" : periodo}
+          chips={PERIODOS.map((p) => ({ value: p.value === "mes" ? "" : p.value, label: p.label }))}
+        />
+        <FiltroChips
+          ruta="/admin/viajes"
+          params={params}
+          param="estado"
+          label="Estado"
+          activo={filtro}
+          ocultarVacios
+          chips={ESTADOS_FILTER.map((e) => ({
+            value: e.value,
+            label: e.label,
+            count: e.value ? enPeriodo.filter((v) => v.estado === e.value).length : enPeriodo.length,
+          }))}
+        />
+        </>
+      )}
 
       {filtered.length === 0 ? (
         <EmptyState
           icon={Route}
-          title={filtro ? `No hay viajes en estado "${ESTADO_VIAJE_LABELS[filtro]}"` : "No hay viajes en este período"}
+          title={buscando ? `No hay viajes que coincidan con "${q.trim()}"` : filtro ? `No hay viajes en estado "${ESTADO_VIAJE_LABELS[filtro]}"` : "No hay viajes en este período"}
           description="Probá con otro período o estado, o registrá un viaje nuevo."
           action={<ActionLink href="/admin/viajes/nuevo">Registrar viaje</ActionLink>}
         />
@@ -166,6 +193,7 @@ export default function ViajesTable({
                   </span>
                 </div>
                 <div className="mt-2 flex items-center gap-3 text-sm text-acero">
+                  <span className="font-mono font-semibold text-navy-light">{formatNumeroViaje(v.numero)}</span>
                   <span>{v.fecha ? new Date(v.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" }) : "Sin fecha"}</span>
                   {v.vehiculo?.patente && <span className="font-mono">{v.vehiculo.patente}</span>}
                   {v.precio != null && (
@@ -181,13 +209,16 @@ export default function ViajesTable({
         </ul>
         <TableShell className="hidden md:block" footer={`${filtered.length} viaje${filtered.length !== 1 ? "s" : ""}`}>
             <table className={tableCls}>
-              <TableHead headers={["Estado", "Fecha", "Cliente", "Ruta", "Tipo", "Precio", "Vehículo", ""]} />
+              <TableHead headers={["N°", "Estado", "Fecha", "Cliente", "Ruta", "Tipo", "Precio", "Vehículo", ""]} />
               <tbody className={tbodyCls}>
                 {filtered.map((v) => (
                   <tr
                     key={v.id}
                     className={rowCls(activeId === v.id)}
                   >
+                    <td className={cn(tdCls, "whitespace-nowrap font-mono text-xs font-semibold text-navy-light")}>
+                      <Link href={`/admin/viajes/${v.id}`} className="hover:text-oro">{formatNumeroViaje(v.numero)}</Link>
+                    </td>
                     <td className={tdCls}>
                       <select
                         value={v.estado}

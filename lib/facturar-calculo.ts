@@ -5,6 +5,7 @@ import { calcularImportes, elegirComprobante, r2 } from "./arca/factura";
 import { armarCsv, fechaCsv } from "./reportes-calculo";
 import { normalizarTexto } from "./tarifas-calculo";
 import { PROVINCIAS } from "./constants";
+import { formatNumeroViaje } from "./viaje-numero";
 
 // ── Provincia de origen (Convenio Multilateral) ─────────────────────────────
 
@@ -83,6 +84,7 @@ export function provinciaDe(lugar: string | null | undefined): string {
 /** Viaje "por facturar" tal como lo arma lib/facturar.ts (fechas ISO, serializable al cliente). */
 export type ViajeFacturable = {
   id: string;
+  numero: number; // Viaje.numero → "V-0012" (distingue viajes iguales: mismo cliente, ruta e importe)
   estado: string;
   fecha: string; // ISO; viaje.fecha o, si no tiene, la fecha de alta
   origen: string;
@@ -201,23 +203,41 @@ export function textoPedido(g: Pick<GrupoCliente, "razonSocial" | "cuit" | "tipo
     "",
     ...filas.map((f, i) => {
       const imp = f.sinPrecio ? "importe a confirmar" : `${pesos(f.neto)} + IVA ${pesos(f.iva)} = ${pesos(f.total)}`;
-      return `${i + 1}) ${fechaDia(f.fecha)} · Origen: ${f.provinciaOrigen || "-"} → ${f.destino}${f.contenedor ? ` · Cont. ${f.contenedor}` : ""} · ${imp}`;
+      return `${i + 1}) Viaje ${formatNumeroViaje(f.numero)} · ${fechaDia(f.fecha)} · Origen: ${f.provinciaOrigen || "-"} → ${f.destino}${f.contenedor ? ` · Cont. ${f.contenedor}` : ""} · ${imp}`;
     }),
     "",
     `Total: neto ${pesos(tot.neto)} + IVA ${pesos(tot.iva)} = ${pesos(tot.total)}`,
+    ...(viajesMismoImporte(filas) > 1 ? ["Son viajes distintos aunque tengan el mismo importe (no están repetidos)."] : []),
     "Concepto: servicio de flete. Gracias!",
   ];
   return lineas.join("\n");
 }
 
-export const COLUMNAS_PLANILLA = ["Fecha", "Cliente", "CUIT", "Origen (provincia)", "Destino", "Neto", "IVA", "Total"];
+/**
+ * Viajes elegidos que comparten importe (p.ej. varios "Flete local" del mismo monto). Es normal: son viajes
+ * distintos (cada uno con su número V-…), NO duplicados. Devuelve cuántos viajes repiten un importe.
+ */
+export function viajesMismoImporte(filas: Pick<FilaFacturar, "total" | "sinPrecio">[]): number {
+  const n = new Map<number, number>();
+  for (const f of filas) if (!f.sinPrecio) n.set(f.total, (n.get(f.total) ?? 0) + 1);
+  return [...n.values()].filter((c) => c > 1).reduce((s, c) => s + c, 0);
+}
+
+/** Aviso neutro para viajes/facturas del mismo cliente e importe: aclara que no son duplicados. */
+export function avisoMismoImporte(cantidad: number): string | null {
+  return cantidad > 1
+    ? `${cantidad} viajes con el mismo importe: es normal (cada uno tiene su número), no son duplicados.`
+    : null;
+}
+
+export const COLUMNAS_PLANILLA = ["Fecha", "Viaje", "Cliente", "CUIT", "Origen (provincia)", "Destino", "Neto", "IVA", "Total"];
 
 /** CSV (separador `;`, BOM, abre directo en Excel) para la contadora — Convenio Multilateral. */
 export function csvPlanilla(g: Pick<GrupoCliente, "razonSocial" | "cuit">, filas: FilaFacturar[]): string {
   const tot = sumar(filas);
   return armarCsv(COLUMNAS_PLANILLA, [
-    ...filas.map((f) => [fechaDia(f.fecha), g.razonSocial, cuitConGuiones(g.cuit), f.provinciaOrigen, f.destino, f.neto, f.iva, f.total]),
-    ["", "TOTAL", "", "", "", tot.neto, tot.iva, tot.total],
+    ...filas.map((f) => [fechaDia(f.fecha), formatNumeroViaje(f.numero), g.razonSocial, cuitConGuiones(g.cuit), f.provinciaOrigen, f.destino, f.neto, f.iva, f.total]),
+    ["", "", "TOTAL", "", "", "", tot.neto, tot.iva, tot.total],
   ]);
 }
 
