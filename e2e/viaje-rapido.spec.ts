@@ -30,12 +30,14 @@ test("pegar el mensaje de WhatsApp crea 3 viajes a Córdoba de $1.400.000", asyn
 
   await page.getByRole("button", { name: "Crear 3 viajes" }).click();
   await expect(page.getByText("3 viajes creados")).toBeVisible();
+  await expect(page.getByText(/V-\d{4}/)).toHaveCount(3);
 
   const nuevos = await db().viaje.findMany({
     where: { createdAt: { gte: antes }, destino: { contains: "rdoba", mode: "insensitive" } },
     include: { clienteRel: true },
   });
   expect(nuevos).toHaveLength(3);
+  expect(new Set(nuevos.map((v) => v.numero)).size).toBe(3);
   for (const v of nuevos) {
     expect(v.precio).toBe(1_400_000);
     // "Fc" tiene que resolverse al cliente existente FC LOGISTICA SA (no crear uno nuevo).

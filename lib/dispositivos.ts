@@ -124,7 +124,7 @@ export async function viajeActivoDe(d: { vehiculoId: string | null; empleadoId: 
         { OR: [{ fecha: { gte: desde } }, { fecha: null, createdAt: { gte: desde } }] },
       ],
     },
-    select: { id: true, estado: true, origen: true, destino: true, contenedorNum: true, fecha: true },
+    select: { id: true, numero: true, estado: true, origen: true, destino: true, contenedorNum: true, fecha: true },
     orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
     take: 20,
   });
@@ -143,6 +143,7 @@ export async function estadoParaCelular(d: NonNullable<Awaited<ReturnType<typeof
     viaje: viaje
       ? {
           id: viaje.id,
+          numero: viaje.numero,
           estado: viaje.estado,
           origen: viaje.origen,
           destino: viaje.destino,

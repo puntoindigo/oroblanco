@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/require-session";
 import { prisma } from "@/lib/prisma";
 import { viajesPorFacturar } from "@/lib/facturar";
 import { agruparPorCliente, sumar } from "@/lib/facturar-calculo";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { FacturarCliente, type FacturaAdjunta } from "./facturar-cliente";
 
@@ -24,6 +25,7 @@ export default async function FacturarPage({ searchParams }: { searchParams: Pro
       select: {
         id: true, tipo: true, puntoVenta: true, numero: true, fecha: true, razonSocial: true, total: true, archivoUrl: true,
         _count: { select: { viajes: true } },
+        viajes: { select: { viaje: { select: { numero: true } } }, orderBy: { viaje: { numero: "asc" } }, take: 6 },
       },
       orderBy: { createdAt: "desc" },
       take: 5,
@@ -38,6 +40,10 @@ export default async function FacturarPage({ searchParams }: { searchParams: Pro
     razonSocial: f.razonSocial,
     total: f.total,
     viajes: f._count.viajes,
+    numerosViajes: [
+      ...f.viajes.slice(0, 5).map((x) => formatNumeroViaje(x.viaje.numero)),
+      ...(f._count.viajes > 5 ? [`+${f._count.viajes - 5}`] : []),
+    ],
     tieneArchivo: !!f.archivoUrl,
   }));
 

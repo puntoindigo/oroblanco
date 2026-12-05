@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Flag, MapPin, Navigation, Square } from "lucide-react";
 import FotosChofer from "./fotos-chofer";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 
 const INTERVALO_MS = 30_000;
 
@@ -31,11 +32,13 @@ type EstadoGps = { tono: "ok" | "aviso" | "error" | "apagado"; titulo: string; d
 
 export default function ChoferClient({
   token,
+  numero,
   origen,
   destino,
   contenedor,
 }: {
   token: string;
+  numero: number;
   origen: string;
   destino: string;
   contenedor: string | null;
@@ -180,7 +183,9 @@ export default function ChoferClient({
     <div className="space-y-4">
       {/* Viaje */}
       <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Tu viaje</div>
+        <div className="mb-1 flex items-baseline justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-white/50">
+          Tu viaje <span className="font-mono text-sm normal-case tracking-normal text-[#E8C96A]">{formatNumeroViaje(numero)}</span>
+        </div>
         <div className="text-xl font-bold leading-snug break-words">
           {origen} <span className="text-[#C9A84C]">→</span> {destino}
         </div>

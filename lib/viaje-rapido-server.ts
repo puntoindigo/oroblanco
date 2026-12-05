@@ -5,6 +5,7 @@ import { tarifaSugerida } from "./tarifas";
 import { ErrorValidacion } from "./tarifas-calculo";
 import { datosAltaViaje } from "./viajes-alta";
 import { TIPOS_CARGA } from "./constants";
+import { aplicarFlete } from "./flete-descripcion";
 import {
   aplicarDefaults,
   borradoresDesdeIA,
@@ -149,6 +150,9 @@ export async function interpretarPedido(texto: string): Promise<ResultadoInterpr
       ? "IA no configurada: se usó el lector básico."
       : "La IA no respondió: se usó el lector básico.";
   }
+  // "Flete a X" / "Flete desde X" / "Flete local" (regla del dueño, lib/flete-descripcion.ts). Solo si el
+  // pedido es de un grupo: con varios destinos distintos manda lo interpretado por grupo.
+  if (borradores.length === 1) borradores = [aplicarFlete(borradores[0], texto)];
   borradores = await Promise.all(borradores.map((b) => conTarifa(aplicarDefaults(b, cat))));
   return { borradores, fuente, aviso };
 }
@@ -157,7 +161,7 @@ export async function interpretarPedido(texto: string): Promise<ResultadoInterpr
 
 const MAX_TOTAL = 50;
 
-type Creado = { id: string; trackingToken: string | null; cliente: string; destino: string; fecha: Date | null };
+type Creado = { id: string; numero: number; trackingToken: string | null; cliente: string; destino: string; fecha: Date | null };
 
 function texto(v: unknown, campo: string, max: number): string | null {
   if (v === undefined || v === null || v === "") return null;
@@ -259,7 +263,7 @@ export async function crearDesdeBorradores(body: unknown): Promise<Creado[]> {
 
   return prisma.$transaction(
     datos.map((d) =>
-      prisma.viaje.create({ data: d, select: { id: true, trackingToken: true, cliente: true, destino: true, fecha: true } })
+      prisma.viaje.create({ data: d, select: { id: true, numero: true, trackingToken: true, cliente: true, destino: true, fecha: true } })
     )
   );
 }

@@ -14,6 +14,7 @@ import { Pill } from "@/components/ui/pill";
 import ViajeAvanzar from "@/components/admin/viaje-avanzar";
 import { cn } from "@/lib/utils";
 import { senalMasReciente } from "@/lib/dispositivos-estado";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ async function getDatos() {
     prisma.viaje.findMany({
       where: { estado: { in: [...EN_CURSO] } },
       select: {
-        id: true, estado: true, cliente: true, empresa: true, origen: true, destino: true, fecha: true,
+        id: true, numero: true, estado: true, cliente: true, empresa: true, origen: true, destino: true, fecha: true,
         contenedorNum: true, ubicacionLat: true, ubicacionLng: true, ubicacionAt: true,
         clienteRel: { select: { nombre: true, empresa: true } },
         empleado: { select: { nombre: true, apellido: true, dispositivos: ULTIMA_SENAL_CELULAR } },
@@ -192,7 +193,7 @@ export default async function Inicio() {
                     <Link href={`/admin/viajes/${v.id}`} className="min-w-0 flex-1">
                       <span className="block truncate text-lg font-bold text-navy">{cliente}</span>
                       <span className="block truncate text-base text-navy-light">
-                        {v.origen} → {v.destino}
+                        <span className="font-mono text-sm font-semibold text-acero">{formatNumeroViaje(v.numero)}</span> · {v.origen} → {v.destino}
                       </span>
                     </Link>
                     <Pill className={cn("shrink-0", ESTADO_VIAJE_COLORS[v.estado])}>{ESTADO_VIAJE_LABELS[v.estado]}</Pill>

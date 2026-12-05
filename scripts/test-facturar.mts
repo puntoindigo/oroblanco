@@ -3,7 +3,7 @@
 // Uso: npx tsx scripts/test-facturar.mts
 import {
   agruparPorCliente, conflictoFacturar, csvPlanilla, cuitConGuiones, estadoViajesFacturados, filaFacturar, provinciaDe, sumar,
-  textoPedido, totalPorFacturar, type ViajeFacturable,
+  textoPedido, totalPorFacturar, viajesMismoImporte, avisoMismoImporte, type ViajeFacturable,
 } from "../lib/facturar-calculo";
 import {
   armarBorrador, formatoNumero, formatoPuntoVenta, parsearLecturaFactura, parsearNombreArchivoArca, validarBorrador,
@@ -32,7 +32,7 @@ eq(provinciaDe(""), "", "vacío");
 
 // ── IVA por viaje (respeta precioConIva)
 const base: ViajeFacturable = {
-  id: "v1aaaaaaaaaa", estado: "EIR_RECIBIDO", fecha: "2026-11-20T00:00:00.000Z", origen: "Rosario", destino: "Córdoba",
+  id: "v1aaaaaaaaaa", numero: 12, estado: "EIR_RECIBIDO", fecha: "2026-11-20T00:00:00.000Z", origen: "Rosario", destino: "Córdoba",
   contenedor: null, precio: 1_400_000, precioConIva: false, clienteId: "c1", clienteNombre: "ACME SA",
   cuit: "30718188403", condicionIva: "RI",
 };
@@ -46,7 +46,7 @@ eq(sinIva.provinciaOrigen, "Santa Fe", "fila trae provincia de origen");
 
 // ── Agrupado
 const viajes: ViajeFacturable[] = [
-  { ...base, id: "v2", fecha: "2026-11-22T00:00:00.000Z", origen: "Santa Fe" },
+  { ...base, id: "v2", numero: 13, fecha: "2026-11-22T00:00:00.000Z", origen: "Santa Fe" },
   base,
   { ...base, id: "v3", clienteId: "c9", cuit: "30718188403", clienteNombre: "ACME SA (otra ficha)", precio: 100, precioConIva: true },
   { ...base, id: "v4", clienteId: null, cuit: null, clienteNombre: "Juan Pérez", condicionIva: null, precio: 50_000 },
@@ -69,13 +69,22 @@ ok(txt.includes("CUIT: 30-71818840-3"), "pedido con CUIT con guiones");
 ok(txt.includes("Origen: Santa Fe → Córdoba"), "pedido con provincia de origen");
 ok(txt.includes("Factura A"), "pedido dice el tipo");
 ok(txt.includes("20/11/2026"), "pedido con fecha dd/mm/aaaa");
+ok(txt.includes("1) Viaje V-0012 · 20/11/2026") && txt.includes("2) Viaje V-0013"), "pedido con número de viaje");
+ok(txt.includes("no están repetidos"), "pedido aclara que mismo importe no es duplicado");
+ok(!textoPedido(g[0], dos.slice(0, 1)).includes("repetidos"), "un solo viaje: sin aclaración");
 ok(/Total: neto \$ 2\.800\.000,00 \+ IVA \$ 588\.000,00 = \$ 3\.388\.000,00/.test(txt), "pedido con total");
 const csv = csvPlanilla(g[0], dos);
 const lineas = csv.replace(/^\uFEFF/, "").trim().split("\r\n");
-eq(lineas[0], '"Fecha";"Cliente";"CUIT";"Origen (provincia)";"Destino";"Neto";"IVA";"Total"', "encabezado de planilla");
-eq(lineas[1], '"20/11/2026";"ACME SA";"30-71818840-3";"Santa Fe";"Córdoba";"1400000,00";"294000,00";"1694000,00"', "fila de planilla");
+eq(lineas[0], '"Fecha";"Viaje";"Cliente";"CUIT";"Origen (provincia)";"Destino";"Neto";"IVA";"Total"', "encabezado de planilla");
+eq(lineas[1], '"20/11/2026";"V-0012";"ACME SA";"30-71818840-3";"Santa Fe";"Córdoba";"1400000,00";"294000,00";"1694000,00"', "fila de planilla");
 ok(lineas[3].includes('"TOTAL"') && lineas[3].endsWith('"3388000,00"'), "fila de total");
 eq(cuitConGuiones("2012345678"), "2012345678", "CUIT incompleto queda igual");
+
+// ── Mismo importe ≠ duplicado
+eq(viajesMismoImporte([{ total: 10, sinPrecio: false }, { total: 10, sinPrecio: false }, { total: 5, sinPrecio: false }]), 2, "dos con el mismo importe");
+eq(viajesMismoImporte([{ total: 0, sinPrecio: true }, { total: 0, sinPrecio: true }]), 0, "sin precio no cuenta");
+ok(/no son duplicados/.test(avisoMismoImporte(3) ?? ""), "aviso dice que NO son duplicados");
+eq(avisoMismoImporte(0), null, "sin repetidos → sin aviso");
 
 // ── Nombre de archivo ARCA
 eq(parsearNombreArchivoArca("30718188403_001_00001_00000169.pdf"),
@@ -91,8 +100,9 @@ eq([formatoPuntoVenta("00001"), formatoNumero(169)], ["0001", "00000169"], "form
 const l = parsearLecturaFactura('```json\n{"codigoTipo": "001", "letra": "A", "puntoVenta": "00001", "numero": "169", "fecha": "2026-12-01", "cuitEmisor": "30-71818840-3", "cuitReceptor": "30-50000000-1", "razonSocialReceptor": "ACME SA", "neto": "1.400.000,00", "iva": 294000, "total": "1694000.00", "cae": "123"}\n```');
 eq(l, {
   tipo: "FAC A", puntoVenta: "0001", numero: "00000169", fecha: "2026-12-01", cuit: "30500000001", cuitEmisor: "30718188403",
-  razonSocial: "ACME SA", montoNeto: 1_400_000, iva: 294_000, total: 1_694_000,
+  razonSocial: "ACME SA", montoNeto: 1_400_000, iva: 294_000, total: 1_694_000, descripcion: null,
 }, "lectura IA normalizada");
+eq(parsearLecturaFactura('{"descripcion": "  Flete a Lincoln  "}')?.descripcion, "Flete a Lincoln", "lee la descripción");
 eq(parsearLecturaFactura('{"letra":"B","fecha":"31/02/2026","total":-5}')?.tipo, "FAC B", "letra sin código");
 eq(parsearLecturaFactura('{"fecha":"31/02/2026"}')?.fecha, null, "fecha imposible → null");
 eq(parsearLecturaFactura('{"total":-5}')?.total, null, "total negativo → null");
@@ -138,7 +148,7 @@ const ivaCero = validarBorrador({ ...base1, tipo: "FAC C", iva: "0" });
 ok("datos" in ivaCero && ivaCero.datos.iva === 0, "IVA \"0\" escrito sí vale (factura C)");
 eq(parsearLecturaFactura('{"neto":"","iva":" ","total":"1.000,50"}'), {
   tipo: null, puntoVenta: null, numero: null, fecha: null, cuit: null, cuitEmisor: null, razonSocial: null,
-  montoNeto: null, iva: null, total: 1000.5,
+  montoNeto: null, iva: null, total: 1000.5, descripcion: null,
 }, "IA: importes vacíos → null (no 0)");
 
 // ── Revalidación del servidor al guardar

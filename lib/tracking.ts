@@ -34,7 +34,7 @@ export async function viajePorToken(token: string | null) {
   const viaje = await prisma.viaje.findUnique({
     where: { trackingToken: token },
     select: {
-      id: true, estado: true, origen: true, destino: true, contenedorNum: true, ubicacionAt: true,
+      id: true, numero: true, estado: true, origen: true, destino: true, contenedorNum: true, ubicacionAt: true,
       fecha: true, createdAt: true,
     },
   });

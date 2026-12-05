@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { tipoPorMagicBytes } from "@/lib/eir";
 import { leerFacturaIA } from "@/lib/facturar";
 import { esNotaCredito } from "@/lib/comprobantes-arca";
+import { parsearFlete, textoRuta } from "@/lib/flete-descripcion";
 import {
   armarBorrador, difiereTotal, ERROR_NOTA_CREDITO, parsearNombreArchivoArca, validarBorrador, type BorradorFactura,
 } from "@/lib/facturar-arca";
@@ -76,5 +77,9 @@ export async function POST(req: NextRequest) {
   if (porNombre && lectura?.numero && lectura.numero !== porNombre.numero) {
     avisos.push("El número leído no coincide con el del nombre del archivo: se usó el del archivo.");
   }
-  return NextResponse.json({ borrador, leido: !!lectura || !!porNombre, avisos });
+  // "Flete a X" / "Flete desde X" / "Flete local" → origen/destino sugerido (Convenio Multilateral).
+  // Facturas iguales (mismo cliente, descripción e importe) son viajes distintos: no se avisa como duplicado.
+  const flete = parsearFlete(lectura?.descripcion);
+  if (flete) avisos.push(`La factura dice «${lectura?.descripcion}»: ${textoRuta(flete)}.`);
+  return NextResponse.json({ borrador, leido: !!lectura || !!porNombre, avisos, flete });
 }

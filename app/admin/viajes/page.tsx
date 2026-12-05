@@ -14,7 +14,7 @@ export default async function ViajesPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const viajes = await prisma.viaje.findMany({
     select: {
-      id: true, estado: true, fecha: true, origen: true, destino: true,
+      id: true, numero: true, estado: true, fecha: true, origen: true, destino: true,
       tipoCarga: true, cliente: true, empresa: true, clienteTel: true, precio: true,
       vehiculo: { select: { patente: true, marca: true, modelo: true } },
     },

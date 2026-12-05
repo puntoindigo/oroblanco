@@ -176,6 +176,7 @@ const DIA = 24 * HORA;
 
 export type TarjetaViaje = {
   id: string;
+  numero: number;
   estado: string;
   cliente: string;
   ruta: string;
@@ -215,7 +216,7 @@ export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date())
       ],
     },
     select: {
-      id: true, estado: true, cliente: true, empresa: true, origen: true, destino: true,
+      id: true, numero: true, estado: true, cliente: true, empresa: true, origen: true, destino: true,
       contenedorNum: true, fecha: true, createdAt: true, updatedAt: true, ubicacionAt: true,
       clienteRel: { select: { nombre: true, empresa: true } },
       empleado: { select: { nombre: true, apellido: true } },
@@ -259,6 +260,7 @@ export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date())
     const sinRevisar = v.eirs.filter((e) => !e.revisado).length;
     return {
       id: v.id,
+      numero: v.numero,
       estado: v.estado,
       cliente: v.clienteRel ? v.clienteRel.empresa?.trim() || v.clienteRel.nombre : v.empresa?.trim() || v.cliente,
       ruta: `${v.origen} → ${v.destino}`,

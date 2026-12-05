@@ -11,6 +11,7 @@ import { actionClass } from "@/components/ui/action";
 import { Pill } from "@/components/ui/pill";
 import { FormMessage } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
+import { formatNumeroViaje } from "@/lib/viaje-numero";
 
 const OPERATIVAS = ["PENDIENTE", "EN_CURSO", "EN_TPR", "EIR_RECIBIDO", "FACTURADO", "COBRADO"];
 const EXTRA = ["PRESUPUESTO", "CANCELADO"];
@@ -121,7 +122,9 @@ export default function OperacionesTablero({ tarjetas, incluyeExtra }: { tarjeta
                     <Link href={`/admin/viajes/${t.id}`} className="block truncate font-semibold text-navy hover:underline">
                       {t.cliente}
                     </Link>
-                    <p className="truncate text-xs text-acero">{t.ruta}</p>
+                    <p className="truncate text-xs text-acero">
+                      <span className="font-mono font-semibold text-navy-light">{formatNumeroViaje(t.numero)}</span> · {t.ruta}
+                    </p>
                     <div className="mt-2 space-y-1 text-xs text-acero [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-acero/70">
                       {t.fecha && <p className="flex items-center gap-1.5"><CalendarDays aria-hidden /> {fechaAR(t.fecha, false)}</p>}
                       {t.contenedor && <p className="flex items-center gap-1.5 font-mono"><Package aria-hidden /> {t.contenedor}</p>}

@@ -31,6 +31,7 @@ export default async function ChoferPage({ params }: { params: Promise<{ token: 
         {viaje ? (
           <ChoferClient
             token={token}
+            numero={viaje.numero}
             origen={viaje.origen}
             destino={viaje.destino}
             contenedor={viaje.contenedorNum}
