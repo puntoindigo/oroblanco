@@ -157,7 +157,10 @@ async function crearViajesDesdeFacturas() {
 async function main() {
   await migrarDesdeViajes();
   await migrarDesdeFacturas();
-  await crearViajesDesdeFacturas();
+  // Fase 3 desactivada (2026-12-05): creaba en cada build un viaje "Sin registrar → Sin registrar" por
+  // cada factura sin viaje, con el total con IVA como precio. Ensuciaba Viajes/Por facturar/rentabilidad.
+  // Las facturas sin viaje quedan así hasta que el dueño cargue el viaje real (o el script importar-reales).
+  if (process.env.SEED_FASE3_VIAJES_PLACEHOLDER === "1") await crearViajesDesdeFacturas();
 
   const totalClientes = await prisma.cliente.count();
   const totalViajes = await prisma.viaje.count();
