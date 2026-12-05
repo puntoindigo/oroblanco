@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { AlarmClock, ChevronRight, ClipboardList, MapPin, MapPinOff, Mic, Package, Receipt, Truck, Wallet, Wrench } from "lucide-react";
+import { AlarmClock, ChevronRight, ClipboardList, MapPin, MapPinOff, Mic, Package, Receipt, ShieldAlert, Truck, Wallet, Wrench } from "lucide-react";
 import { requireSession } from "@/lib/require-session";
 import { prisma } from "@/lib/prisma";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
 import { alertasMantenimiento } from "@/lib/mantenimiento";
 import { listarCuentas } from "@/lib/cuenta-corriente";
+import { viajesPorFacturar } from "@/lib/facturar";
+import { resumenSeguros } from "@/lib/seguros";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
 import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
 import { PageContainer } from "@/components/ui/page-header";
@@ -35,7 +37,7 @@ function hace(d: Date, ahora: number): string {
 }
 
 async function getDatos() {
-  const [viajes, porFacturar, presupuestos, cuentas, vtos, mant] = await Promise.all([
+  const [viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros] = await Promise.all([
     prisma.viaje.findMany({
       where: { estado: { in: [...EN_CURSO] } },
       select: {
@@ -49,22 +51,21 @@ async function getDatos() {
       orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
       take: 100,
     }),
-    // Terminados (EIR / entregado) que todavía no tienen factura.
-    prisma.viaje.findMany({
-      where: { estado: "EIR_RECIBIDO", facturas: { none: {} } },
-      select: { precio: true },
-    }),
+    // Terminados (EIR recibido) sin factura emitida, ni directa ni por el puente FacturaViaje.
+    // Mismo criterio que /admin/facturar (lib/facturar.ts).
+    viajesPorFacturar(),
     prisma.viaje.count({ where: { estado: "PRESUPUESTO" } }),
     listarCuentas().catch(() => null),
     resumenVencimientos().catch(() => null),
     alertasMantenimiento().catch(() => []),
+    resumenSeguros().catch(() => null),
   ]);
-  return { viajes, porFacturar, presupuestos, cuentas, vtos, mant, ahora: Date.now() };
+  return { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora: Date.now() };
 }
 
 export default async function Inicio() {
   await requireSession();
-  const { viajes, porFacturar, presupuestos, cuentas, vtos, mant, ahora } = await getDatos();
+  const { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora } = await getDatos();
 
   const ordenEstado: Record<string, number> = { EN_TPR: 0, EN_CURSO: 1, PENDIENTE: 2 };
   const enCurso = [...viajes].sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado]);
@@ -79,6 +80,17 @@ export default async function Inicio() {
     : [];
   const vtoVencidos = vtoItems.filter((i) => (i.dias ?? 0) < 0).length;
   const montoPorFacturar = porFacturar.reduce((s, v) => s + (v.precio ?? 0), 0);
+
+  // Seguros: pólizas de vehículos vencidas + choferes sin AP vigente. Solo se muestra si hay algo.
+  const segurosAlerta = seguros ? seguros.vencidos + seguros.choferesSinAP : 0;
+  const segurosDetalle = seguros
+    ? [
+        seguros.vencidos ? `${seguros.vencidos} vencido${seguros.vencidos !== 1 ? "s" : ""}` : null,
+        seguros.choferesSinAP ? `${seguros.choferesSinAP} chofer${seguros.choferesSinAP !== 1 ? "es" : ""} sin AP` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   const contadores = [
     {
@@ -105,6 +117,9 @@ export default async function Inicio() {
       detalle: vtos ? (vtoVencidos ? `${vtoVencidos} ya vencido${vtoVencidos !== 1 ? "s" : ""}` : "próximos 30 días") : "No se pudo calcular",
       alerta: vtoVencidos > 0,
     },
+    ...(segurosAlerta > 0
+      ? [{ href: "/admin/flota/seguros", icon: ShieldAlert, label: "Seguros", valor: segurosAlerta, detalle: segurosDetalle, alerta: true }]
+      : []),
     ...(mant.length
       ? [{ href: "/admin/mantenimiento", icon: Wrench, label: "Mantenimiento", valor: mant.length, detalle: "service / controles", alerta: mant.some((m) => m.estado === "vencido") }]
       : []),
@@ -213,7 +228,7 @@ export default async function Inicio() {
               <span className={cn("mt-1 font-heading text-4xl font-bold tabular-nums", c.alerta ? "text-navy" : "text-acero/50")}>
                 {c.valor}
               </span>
-              <span className={cn("text-sm", c.alerta && c.href === "/admin/vencimientos" ? "font-semibold text-red-600" : "text-acero")}>
+              <span className={cn("text-sm", c.alerta && (c.href === "/admin/vencimientos" || c.href === "/admin/flota/seguros") ? "font-semibold text-red-600" : "text-acero")}>
                 {c.detalle}
               </span>
             </Link>

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
 
@@ -17,6 +17,9 @@ const barlowCondensed = Barlow_Condensed({
   weight: ["400", "600", "700", "800"],
   subsets: ["latin"],
 });
+
+// viewport-fit=cover: habilita env(safe-area-inset-*) para la barra inferior del admin en el celular.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export const metadata: Metadata = {
   title: "Oro Blanco Transporte y Logística | Fletes Nacionales desde Rosario",
