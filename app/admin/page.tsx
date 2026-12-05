@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
 import { alertasMantenimiento } from "@/lib/mantenimiento";
 import { listarCuentas } from "@/lib/cuenta-corriente";
-import { viajesPorFacturar } from "@/lib/facturar";
+import { resumenPorFacturar } from "@/lib/facturar";
 import { resumenSegurosCacheado } from "@/lib/seguros-cache";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
 import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
@@ -52,8 +52,8 @@ async function getDatos() {
       take: 100,
     }),
     // Terminados (EIR recibido) sin factura emitida, ni directa ni por el puente FacturaViaje.
-    // Mismo criterio que /admin/facturar (lib/facturar.ts).
-    viajesPorFacturar(),
+    // Mismo criterio y mismo total (con IVA) que /admin/facturar (lib/facturar.ts), sin traer los viajes.
+    resumenPorFacturar(),
     prisma.viaje.count({ where: { estado: "PRESUPUESTO" } }),
     listarCuentas().catch(() => null),
     resumenVencimientos().catch(() => null),
@@ -80,7 +80,7 @@ export default async function Inicio() {
     ? [...vtos.choferes, ...vtos.vehiculos, vtos.empresa].flatMap((g) => g.items).filter((i) => i.dias != null && i.dias <= 30)
     : [];
   const vtoVencidos = vtoItems.filter((i) => (i.dias ?? 0) < 0).length;
-  const montoPorFacturar = porFacturar.reduce((s, v) => s + (v.precio ?? 0), 0);
+  const montoPorFacturar = porFacturar.total;
 
   // Seguros: pólizas de vehículos vencidas + choferes sin AP vigente. Solo se muestra si hay algo.
   const segurosAlerta = seguros ? seguros.vencidos + seguros.choferesSinAP : 0;
@@ -98,9 +98,9 @@ export default async function Inicio() {
       href: "/admin/facturar",
       icon: Receipt,
       label: "Por facturar",
-      valor: porFacturar.length,
-      detalle: porFacturar.length ? (montoPorFacturar ? pesos(montoPorFacturar) : "viajes terminados") : "Nada pendiente",
-      alerta: porFacturar.length > 0,
+      valor: porFacturar.cantidad,
+      detalle: porFacturar.cantidad ? (montoPorFacturar ? pesos(montoPorFacturar) : "viajes terminados") : "Nada pendiente",
+      alerta: porFacturar.cantidad > 0,
     },
     {
       href: "/admin/cuenta-corriente",

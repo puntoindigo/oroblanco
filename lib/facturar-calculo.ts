@@ -116,10 +116,19 @@ export type GrupoCliente = {
   total: number;
 };
 
+/** Neto/IVA/total de un viaje (0 si no tiene precio). */
+export function importesViaje(precio: number | null, precioConIva: boolean) {
+  return !precio || precio <= 0 ? { neto: 0, iva: 0, total: 0 } : calcularImportes(precio, precioConIva);
+}
+
 export function filaFacturar(v: ViajeFacturable): FilaFacturar {
   const sinPrecio = !v.precio || v.precio <= 0;
-  const imp = sinPrecio ? { neto: 0, iva: 0, total: 0 } : calcularImportes(v.precio!, v.precioConIva);
-  return { ...v, provinciaOrigen: provinciaDe(v.origen), ...imp, sinPrecio };
+  return { ...v, provinciaOrigen: provinciaDe(v.origen), ...importesViaje(v.precio, v.precioConIva), sinPrecio };
+}
+
+/** Total con IVA de varios viajes, con el mismo cálculo por fila que filaFacturar() + sumar(). */
+export function totalPorFacturar(viajes: { precio: number | null; precioConIva: boolean }[]): number {
+  return sumar(viajes.map((v) => importesViaje(v.precio, v.precioConIva))).total;
 }
 
 export function sumar(filas: { neto: number; iva: number; total: number }[]) {

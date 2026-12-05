@@ -3,7 +3,7 @@
 // Uso: npx tsx scripts/test-facturar.mts
 import {
   agruparPorCliente, conflictoFacturar, csvPlanilla, cuitConGuiones, estadoViajesFacturados, filaFacturar, provinciaDe, sumar,
-  textoPedido, type ViajeFacturable,
+  textoPedido, totalPorFacturar, type ViajeFacturable,
 } from "../lib/facturar-calculo";
 import {
   armarBorrador, formatoNumero, formatoPuntoVenta, parsearLecturaFactura, parsearNombreArchivoArca, validarBorrador,
@@ -154,6 +154,14 @@ eq(conflictoFacturar([{ ...va, cuitCliente: "30-71818840-3" }], null, "307181884
 eq(estadoViajesFacturados("cobrada"), "COBRADO", "factura previa cobrada → viajes COBRADO");
 eq(estadoViajesFacturados("pendiente"), "FACTURADO", "factura pendiente → FACTURADO");
 eq(estadoViajesFacturados(undefined), "FACTURADO", "factura nueva → FACTURADO");
+
+// ── Total "Por facturar" del inicio = suma de filaFacturar() (con IVA, respeta precioConIva y sin precio)
+const varios: ViajeFacturable[] = [
+  base, { ...base, id: "v2", precio: 1_210_000, precioConIva: true }, { ...base, id: "v3", precio: null }, { ...base, id: "v4", precio: 333.33 },
+];
+eq(totalPorFacturar(varios), sumar(varios.map(filaFacturar)).total, "total del inicio = total de /admin/facturar");
+eq(totalPorFacturar(varios.slice(0, 3)), 1_694_000 + 1_210_000, "con IVA, no el precio crudo");
+eq(totalPorFacturar([]), 0, "sin viajes → 0");
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);
