@@ -61,6 +61,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const r = await guardarFacturaManual(v.datos, viajeIds, archivo);
+    // La factura ya tenía su archivo (p. ej. doble envío): el recién subido sobra.
+    if (archivo && !r.archivoUsado) await borrarArchivoBlob(archivo.url, "documentos");
     return NextResponse.json({ ok: true, ...r }, { status: r.yaExistia ? 200 : 201 });
   } catch (e) {
     if (archivo) await borrarArchivoBlob(archivo.url, "documentos");

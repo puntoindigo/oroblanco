@@ -164,14 +164,14 @@ export function FacturarCliente({
     fd.set("archivo", adjunto.archivo);
     try {
       const res = await fetch("/api/facturar", { method: "POST", body: fd });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; yaExistia?: boolean; viajes?: number };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; yaExistia?: boolean; viajes?: number; estado?: string };
       if (!res.ok) {
         setAdjunto((a) => a && { ...a, estado: "confirmar", error: data.error ?? "No se pudo guardar" });
         return;
       }
       const b = adjunto.borrador;
       setMensaje(
-        `${b.tipo} ${b.puntoVenta}-${b.numero} ${data.yaExistia ? "ya estaba cargada: la vinculé" : "guardada"} · ${data.viajes} viaje${data.viajes !== 1 ? "s" : ""} pasaron a Facturado.`
+        `${b.tipo} ${b.puntoVenta}-${b.numero} ${data.yaExistia ? "ya estaba cargada: la vinculé" : "guardada"} · ${data.viajes} viaje${data.viajes !== 1 ? "s" : ""} pasaron a ${data.estado === "COBRADO" ? "Cobrado" : "Facturado"}.`
       );
       setAdjunto(null);
       router.refresh();

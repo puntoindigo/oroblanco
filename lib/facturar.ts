@@ -1,11 +1,11 @@
 // "Por facturar": consultas y guardado (solo servidor, usa Prisma). La lógica pura está en
 // lib/facturar-calculo.ts (agrupado, IVA, textos) y lib/facturar-arca.ts (nombre de archivo, lectura IA).
-import type { EstadoViaje } from "@prisma/client";
+import { Prisma, type EstadoViaje } from "@prisma/client";
 import { prisma } from "./prisma";
 import { visionIA } from "./eir";
 import { IA_SITE_ID } from "./ia";
 import { soloDigitosCuit } from "./comprobantes-arca";
-import type { ViajeFacturable } from "./facturar-calculo";
+import { conflictoFacturar, estadoViajesFacturados, type ViajeFacturable } from "./facturar-calculo";
 import { parsearLecturaFactura, PROMPT_FACTURA, type BorradorFactura, type LecturaFactura } from "./facturar-arca";
 
 /**
@@ -71,20 +71,44 @@ export class ErrorFacturar extends Error {
 
 /**
  * Guarda la factura emitida a mano y la vincula a los viajes: Factura (movimiento "emitida", origen "manual",
- * viajeId = primer viaje por compatibilidad) + una fila FacturaViaje por viaje + viajes a FACTURADO.
- * Si ese comprobante ya estaba cargado (p. ej. traído por la sincronización con ARCA), no se duplica:
- * se le suma el archivo (si no tenía) y los viajes.
+ * viajeId = primer viaje por compatibilidad) + una fila FacturaViaje por viaje + viajes a FACTURADO
+ * (o COBRADO si esa factura ya estaba cobrada).
+ * Si ese comprobante ya estaba cargado (p. ej. traído por la sincronización con ARCA, o un doble envío),
+ * no se duplica: se le suma el archivo (si no tenía) y los viajes. `archivoUsado` = false si el archivo
+ * subido no quedó guardado (la factura ya tenía uno): quien llama tiene que borrarlo del Blob.
  */
 export async function guardarFacturaManual(
   datos: BorradorFactura,
   viajeIds: string[],
   archivo: { url: string; tipo: string } | null
-): Promise<{ facturaId: string; yaExistia: boolean; viajes: number }> {
+): Promise<{ facturaId: string; yaExistia: boolean; viajes: number; estado: "FACTURADO" | "COBRADO"; archivoUsado: boolean }> {
+  try {
+    return await guardarUnaVez(datos, viajeIds, archivo);
+  } catch (e) {
+    // Doble envío simultáneo: el otro creó la factura entre nuestro findFirst y el create (unique
+    // [movimiento, tipo, puntoVenta, numero, cuit]). Se reintenta una vez: ahora entra por `previa`.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return guardarUnaVez(datos, viajeIds, archivo);
+    }
+    throw e;
+  }
+}
+
+async function guardarUnaVez(
+  datos: BorradorFactura,
+  viajeIds: string[],
+  archivo: { url: string; tipo: string } | null
+): Promise<{ facturaId: string; yaExistia: boolean; viajes: number; estado: "FACTURADO" | "COBRADO"; archivoUsado: boolean }> {
   const ids = [...new Set(viajeIds)];
   return prisma.$transaction(async (tx) => {
     const viajes = await tx.viaje.findMany({
       where: { id: { in: ids } },
-      select: { id: true, estado: true, fecha: true, createdAt: true },
+      select: {
+        id: true, estado: true, fecha: true, createdAt: true,
+        clienteRel: { select: { cuit: true } },
+        facturas: { where: { movimiento: "emitida" }, select: { id: true } },
+        facturasViaje: { where: { factura: { movimiento: "emitida" } }, select: { facturaId: true } },
+      },
     });
     if (viajes.length !== ids.length) throw new ErrorFacturar("Algún viaje ya no existe. Recargá la página.", 404);
     if (viajes.some((v) => v.estado === "PRESUPUESTO" || v.estado === "CANCELADO")) {
@@ -95,7 +119,7 @@ export async function guardarFacturaManual(
 
     const previa = await tx.factura.findFirst({
       where: { movimiento: "emitida", tipo: datos.tipo, puntoVenta: datos.puntoVenta, numero: datos.numero },
-      select: { id: true, archivoUrl: true, viajeId: true, cuit: true },
+      select: { id: true, archivoUrl: true, viajeId: true, cuit: true, estado: true },
     });
     if (previa && previa.cuit && datos.cuit && previa.cuit !== datos.cuit) {
       throw new ErrorFacturar(
@@ -103,13 +127,24 @@ export async function guardarFacturaManual(
         409
       );
     }
+    const conflicto = conflictoFacturar(
+      viajes.map((v) => ({
+        id: v.id,
+        facturasEmitidas: [...v.facturas.map((f) => f.id), ...v.facturasViaje.map((f) => f.facturaId)],
+        cuitCliente: soloDigitosCuit(v.clienteRel?.cuit) || null,
+      })),
+      previa?.id ?? null,
+      datos.cuit
+    );
+    if (conflicto) throw new ErrorFacturar(conflicto, 409);
 
+    const archivoUsado = !!archivo && (!previa || !previa.archivoUrl);
     const facturaId = previa
       ? (
           await tx.factura.update({
             where: { id: previa.id },
             data: {
-              ...(archivo && !previa.archivoUrl ? { archivoUrl: archivo.url, archivoTipo: archivo.tipo } : {}),
+              ...(archivoUsado && archivo ? { archivoUrl: archivo.url, archivoTipo: archivo.tipo } : {}),
               ...(previa.viajeId ? {} : { viajeId: orden[0].id }),
             },
             select: { id: true },
@@ -142,11 +177,12 @@ export async function guardarFacturaManual(
       data: orden.map((v) => ({ facturaId, viajeId: v.id })),
       skipDuplicates: true,
     });
-    // Nunca retrocede un COBRADO.
+    // Si la factura ya estaba cobrada, los viajes quedan cobrados. Nunca retrocede un COBRADO.
+    const estado = estadoViajesFacturados(previa?.estado);
     await tx.viaje.updateMany({
       where: { id: { in: ids }, estado: { notIn: ["COBRADO", "PRESUPUESTO", "CANCELADO"] } },
-      data: { estado: "FACTURADO" },
+      data: { estado },
     });
-    return { facturaId, yaExistia: !!previa, viajes: ids.length };
+    return { facturaId, yaExistia: !!previa, viajes: ids.length, estado, archivoUsado };
   });
 }

@@ -2,7 +2,8 @@
 // planilla, nombre de archivo de ARCA, lectura de la IA y validación del borrador.
 // Uso: npx tsx scripts/test-facturar.mts
 import {
-  agruparPorCliente, csvPlanilla, cuitConGuiones, filaFacturar, provinciaDe, sumar, textoPedido, type ViajeFacturable,
+  agruparPorCliente, conflictoFacturar, csvPlanilla, cuitConGuiones, estadoViajesFacturados, filaFacturar, provinciaDe, sumar,
+  textoPedido, type ViajeFacturable,
 } from "../lib/facturar-calculo";
 import {
   armarBorrador, formatoNumero, formatoPuntoVenta, parsearLecturaFactura, parsearNombreArchivoArca, validarBorrador,
@@ -139,6 +140,20 @@ eq(parsearLecturaFactura('{"neto":"","iva":" ","total":"1.000,50"}'), {
   tipo: null, puntoVenta: null, numero: null, fecha: null, cuit: null, cuitEmisor: null, razonSocial: null,
   montoNeto: null, iva: null, total: 1000.5,
 }, "IA: importes vacíos → null (no 0)");
+
+// ── Revalidación del servidor al guardar
+const va = { id: "v1", facturasEmitidas: [] as string[], cuitCliente: "30718188403" };
+eq(conflictoFacturar([va], null, "30718188403"), null, "sin facturas y CUIT igual → ok");
+eq(conflictoFacturar([{ ...va, facturasEmitidas: ["f1"] }], "f1", "30718188403"), null, "la única factura es la previa → ok");
+ok(conflictoFacturar([va, { ...va, id: "v2", facturasEmitidas: ["f2"] }], "f1", "30718188403") !== null, "otro viaje con otra factura → 409");
+ok(conflictoFacturar([{ ...va, facturasEmitidas: ["f2"] }], null, "30718188403") !== null, "factura nueva y el viaje ya tiene una → 409");
+ok(/CUIT/.test(conflictoFacturar([va], null, "20111111112") ?? ""), "CUIT distinto al del cliente → 409");
+eq(conflictoFacturar([{ ...va, cuitCliente: null }], null, "20111111112"), null, "viaje sin CUIT conocido → no se compara");
+eq(conflictoFacturar([va], null, ""), null, "factura sin CUIT (B a consumidor) → no se compara");
+eq(conflictoFacturar([{ ...va, cuitCliente: "30-71818840-3" }], null, "30718188403"), null, "CUIT con guiones se normaliza");
+eq(estadoViajesFacturados("cobrada"), "COBRADO", "factura previa cobrada → viajes COBRADO");
+eq(estadoViajesFacturados("pendiente"), "FACTURADO", "factura pendiente → FACTURADO");
+eq(estadoViajesFacturados(undefined), "FACTURADO", "factura nueva → FACTURADO");
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);

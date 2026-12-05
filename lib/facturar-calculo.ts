@@ -216,3 +216,37 @@ export function nombrePlanilla(g: Pick<GrupoCliente, "razonSocial">, hoy = new D
   const base = normalizarTexto(g.razonSocial).replace(/ /g, "-").slice(0, 40) || "cliente";
   return `por-facturar-${base}-${hoy.toISOString().slice(0, 10)}.csv`;
 }
+
+// ── Revalidación al guardar una factura manual ──────────────────────────────
+
+export type ViajeAFacturar = {
+  id: string;
+  /** Ids de facturas EMITIDAS ya vinculadas (por Factura.viajeId o por FacturaViaje). */
+  facturasEmitidas: string[];
+  /** CUIT del cliente del viaje (ficha), si se conoce. */
+  cuitCliente: string | null;
+};
+
+/**
+ * Chequeo del servidor antes de vincular una factura a viajes: ninguno puede tener ya OTRA factura emitida
+ * (la `previaId` es la misma que se está completando) y el CUIT del comprobante tiene que coincidir con el
+ * del cliente de cada viaje cuando ambos se conocen. Devuelve el mensaje de error o null.
+ */
+export function conflictoFacturar(viajes: ViajeAFacturar[], previaId: string | null, cuitFactura: string): string | null {
+  const otra = viajes.find((v) => v.facturasEmitidas.some((f) => f !== previaId));
+  if (otra) return "Algún viaje ya tiene otra factura cargada. Recargá la página.";
+  const cuit = cuitFactura.replace(/\D/g, "");
+  if (cuit) {
+    const distinto = viajes.find((v) => {
+      const c = (v.cuitCliente ?? "").replace(/\D/g, "");
+      return c.length === 11 && c !== cuit;
+    });
+    if (distinto) return "El CUIT de la factura no coincide con el del cliente de algún viaje.";
+  }
+  return null;
+}
+
+/** Estado al que pasan los viajes: si la factura (ya cargada) está cobrada, COBRADO; si no, FACTURADO. */
+export function estadoViajesFacturados(estadoFactura: string | null | undefined): "FACTURADO" | "COBRADO" {
+  return estadoFactura === "cobrada" ? "COBRADO" : "FACTURADO";
+}
