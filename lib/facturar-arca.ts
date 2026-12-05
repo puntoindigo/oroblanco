@@ -1,11 +1,16 @@
 // Factura emitida adjuntada a mano: lectura del nombre de archivo de ARCA y armado del borrador editable.
 // Puro (sin Prisma ni red), solo servidor (comprobantes-arca usa zlib). Test: npx tsx scripts/test-facturar.mts
-import { fechaComprobante, numeroAR, soloDigitosCuit, TIPO_COMPROBANTE, tipoDesdeTexto } from "./comprobantes-arca";
+import { esNotaCredito, fechaComprobante, numeroAR, soloDigitosCuit, TIPO_COMPROBANTE, tipoDesdeTexto } from "./comprobantes-arca";
 
 // ── Factura adjunta ─────────────────────────────────────────────────────────
 
-/** Tipos que se pueden cargar a mano (facturas y notas de A/B/C/M). */
-export const TIPOS_MANUALES = ["FAC A", "FAC B", "FAC C", "FAC M", "NDB A", "NDB B", "NDC A", "NDC B", "FCE A", "FCE B"];
+/**
+ * Tipos que se pueden cargar a mano en /admin/facturar: solo los que facturan viajes (facturas, FCE y notas
+ * de débito). Las notas de crédito restan y no pasan viajes a Facturado: no se cargan desde acá.
+ */
+export const TIPOS_MANUALES = ["FAC A", "FAC B", "FAC C", "FAC M", "NDB A", "NDB B", "FCE A", "FCE B"];
+
+export const ERROR_NOTA_CREDITO = "Las notas de crédito no se cargan acá: solo facturas y notas de débito.";
 
 export type DatosArchivoArca = { cuitEmisor: string; tipoCod: number; tipo: string | null; puntoVenta: string; numero: string };
 
@@ -107,7 +112,7 @@ function texto(v: unknown, max = 200): string | null {
 }
 
 function importe(v: unknown): number | null {
-  const n = typeof v === "number" ? v : typeof v === "string" ? numeroAR(v) : null;
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? numeroAR(v) : null;
   return n != null && Number.isFinite(n) && n >= 0 && n < 1e11 ? Math.round(n * 100) / 100 : null;
 }
 
@@ -160,6 +165,7 @@ export function parsearLecturaFactura(raw: string): LecturaFactura | null {
 export function validarBorrador(b: unknown): { error: string } | { datos: BorradorFactura } {
   const o = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
   const tipo = typeof o.tipo === "string" ? o.tipo.trim().toUpperCase() : "";
+  if (esNotaCredito(tipo)) return { error: ERROR_NOTA_CREDITO };
   if (!TIPOS_MANUALES.includes(tipo)) return { error: "Elegí el tipo de comprobante" };
   const pv = String(o.puntoVenta ?? "").replace(/\D/g, "");
   if (!pv || pv.length > 5 || Number(pv) < 1) return { error: "Punto de venta inválido" };
@@ -174,7 +180,8 @@ export function validarBorrador(b: unknown): { error: string } | { datos: Borrad
   if (!razonSocial) return { error: "Falta la razón social" };
   const montos = (["montoNeto", "iva", "total"] as const).map((k) => {
     const v = o[k];
-    const n = typeof v === "number" ? v : typeof v === "string" ? numeroAR(v) : null;
+    // Vacío no es cero (numeroAR("") da 0): el importe tiene que estar escrito.
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? numeroAR(v) : null;
     return n != null && Number.isFinite(n) && n >= 0 && n < 1e11 ? Math.round(n * 100) / 100 : null;
   });
   if (montos.some((n) => n == null)) return { error: "Revisá los importes" };

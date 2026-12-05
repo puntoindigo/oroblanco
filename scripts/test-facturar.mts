@@ -118,5 +118,27 @@ ok("error" in validarBorrador({ ...esperado, puntoVenta: "1", numero: "1", total
 ok("error" in validarBorrador({ ...esperado, puntoVenta: "1", numero: "1", fecha: "2026-02-30" }), "fecha inválida → error");
 ok("error" in validarBorrador(null), "null → error");
 
+// ── Solo facturas y notas de débito (sin notas de crédito)
+const base1 = { ...esperado, puntoVenta: "1", numero: "1" };
+for (const t of ["FAC A", "FCE A", "NDB A"]) ok("datos" in validarBorrador({ ...base1, tipo: t }), `${t} se acepta`);
+for (const t of ["NDC A", "NDC B", "ndc b"]) {
+  const r = validarBorrador({ ...base1, tipo: t });
+  ok("error" in r && /notas de crédito/.test(r.error), `${t} → error claro de nota de crédito`);
+}
+
+// ── Importes vacíos no son cero
+for (const k of ["montoNeto", "iva", "total"] as const) {
+  const r = validarBorrador({ ...base1, [k]: "" });
+  eq("error" in r ? r.error : null, "Revisá los importes", `${k} vacío → Revisá los importes`);
+  const r2 = validarBorrador({ ...base1, [k]: "   " });
+  eq("error" in r2 ? r2.error : null, "Revisá los importes", `${k} en blanco → Revisá los importes`);
+}
+const ivaCero = validarBorrador({ ...base1, tipo: "FAC C", iva: "0" });
+ok("datos" in ivaCero && ivaCero.datos.iva === 0, "IVA \"0\" escrito sí vale (factura C)");
+eq(parsearLecturaFactura('{"neto":"","iva":" ","total":"1.000,50"}'), {
+  tipo: null, puntoVenta: null, numero: null, fecha: null, cuit: null, cuitEmisor: null, razonSocial: null,
+  montoNeto: null, iva: null, total: 1000.5,
+}, "IA: importes vacíos → null (no 0)");
+
 console.log(fallas ? `\n${fallas} FALLA(S)` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);

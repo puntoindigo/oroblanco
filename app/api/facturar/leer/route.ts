@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { tipoPorMagicBytes } from "@/lib/eir";
 import { leerFacturaIA } from "@/lib/facturar";
-import { armarBorrador, difiereTotal, parsearNombreArchivoArca, validarBorrador, type BorradorFactura } from "@/lib/facturar-arca";
+import { esNotaCredito } from "@/lib/comprobantes-arca";
+import {
+  armarBorrador, difiereTotal, ERROR_NOTA_CREDITO, parsearNombreArchivoArca, validarBorrador, type BorradorFactura,
+} from "@/lib/facturar-arca";
 
 export const maxDuration = 120;
 
@@ -62,6 +65,7 @@ export async function POST(req: NextRequest) {
   const borrador = armarBorrador(esperado, lectura, porNombre);
 
   const avisos: string[] = [];
+  if (esNotaCredito(borrador.tipo)) avisos.push(ERROR_NOTA_CREDITO);
   if (!lectura) avisos.push("No se pudo leer el archivo automáticamente: completá los datos a mano.");
   if (lectura?.total != null && difiereTotal(lectura.total, esperado.total)) {
     avisos.push(`El total de la factura no coincide con el de los viajes elegidos (${esperado.total.toFixed(2)}).`);

@@ -37,7 +37,8 @@ type Adjunto = {
   error: string | null;
 };
 
-const TIPOS = ["FAC A", "FAC B", "FAC C", "FAC M", "NDB A", "NDB B", "NDC A", "NDC B", "FCE A", "FCE B"];
+// Mismo que TIPOS_MANUALES de lib/facturar-arca.ts (no se importa: ese módulo es solo servidor). Sin notas de crédito.
+const TIPOS = ["FAC A", "FAC B", "FAC C", "FAC M", "NDB A", "NDB B", "FCE A", "FCE B"];
 
 function hoyAR(): string {
   return new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
