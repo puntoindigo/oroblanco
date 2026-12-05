@@ -5,8 +5,15 @@ import { guardarSecreto } from "../config-secreto";
 import { credenciales, guardarConfig, K, leerConfig, type Ambiente } from "./config";
 import { generarClaveYCsr, validarCertificado, type InfoCertificado } from "./crypto";
 import { obtenerTA } from "./wsaa";
+import { SERVICIOS_PADRON } from "./padron";
 import { feDummy, solicitarCAE, ultimoAutorizado } from "./wsfe";
 import { calcularImportes, deYyyymmdd, elegirComprobante, TIPOS, yyyymmdd } from "./factura";
+
+/** Todos los TA cacheados (wsfe y padrón), que dejan de servir si cambia la clave o el certificado. */
+function clavesTA(): string[] {
+  const ambientes: Ambiente[] = ["homologacion", "produccion"];
+  return ambientes.flatMap((a) => [K.ta(a), ...SERVICIOS_PADRON.map((s) => K.taServicio(a, s))]);
+}
 
 export async function estadoArca() {
   const [{ keyPem, csrPem, certPem }, config] = await Promise.all([credenciales(), leerConfig()]);
@@ -29,7 +36,7 @@ export async function generarCredenciales(forzar: boolean) {
   await guardarSecreto(K.key, nuevaKey, { generadaAt: new Date().toISOString() });
   await guardarSecreto(K.csr, csrPem);
   // El certificado y los TA anteriores ya no sirven con la clave nueva.
-  await prisma.configSecreto.deleteMany({ where: { clave: { in: [K.cert, K.ta("homologacion"), K.ta("produccion")] } } });
+  await prisma.configSecreto.deleteMany({ where: { clave: { in: [K.cert, ...clavesTA()] } } });
   return { csrPem };
 }
 
@@ -39,7 +46,7 @@ export async function guardarCertificado(pem: string) {
   const info = validarCertificado(pem, keyPem);
   if (!info.ok) return info;
   await guardarSecreto(K.cert, pem.trim(), { hasta: info.hasta });
-  await prisma.configSecreto.deleteMany({ where: { clave: { in: [K.ta("homologacion"), K.ta("produccion")] } } });
+  await prisma.configSecreto.deleteMany({ where: { clave: { in: clavesTA() } } });
   return info;
 }
 

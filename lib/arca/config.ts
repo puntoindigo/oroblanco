@@ -10,6 +10,7 @@ export const K = {
   cert: "ARCA_CERT",
   config: "ARCA_CONFIG",
   ta: (amb: Ambiente) => `ARCA_TA_${amb}`,
+  taServicio: (amb: Ambiente, servicio: string) => `ARCA_TA_${amb}_${servicio}`,
 } as const;
 
 export const URLS: Record<Ambiente, { wsaa: string; wsfe: string }> = {
