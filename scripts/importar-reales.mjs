@@ -13,7 +13,11 @@
 //     Para comprobantes que solo están en PDF, armar un CSV con los mismos encabezados de ARCA.
 //   - XLSX/CSV tipo "Detalle de Ventas" (encabezados FECHA, NUMERO, CLIENTE, ORIGEN, DESTINO, NETO…): evidencia de
 //     viaje por factura. Columnas opcionales: CUIT, VIAJES (cantidad, default 1), FUENTE. Líneas que empiezan con # se ignoran.
-//     NUMERO acepta "143", "NC - 4", "1-1-167" (tipo-pv-número) o "0001-00000167".
+//     NUMERO acepta "143", "NC - 4", "1-1-167" (tipo-pv-número) o "0001-00000167". Columna opcional DESCRIPCION: si la
+//     fila no trae origen/destino, se deducen de la descripción con la regla de abajo.
+//   - PDF de facturas emitidas de ARCA (Comprobante en línea, p.ej. 30718188403_001_00001_00000171.pdf): se lee la
+//     descripción del ítem. Regla del dueño: "Flete a X" = Rosario → X; "Flete desde X" = X → Rosario; "Flete local" =
+//     Rosario → Rosario; "Flete X" se toma como "Flete a X". Los demás PDFs se ignoran.
 //   - empleados*.csv: legajo;apellido;nombre;cuil;fecha_ingreso;cct;categoria;cbu;fuente
 //   - vehiculos*.csv: patente;marca;modelo;anio;tipo;cia_seguro;fuente
 //
@@ -22,15 +26,17 @@
 //     "CLIENTE CUIT …" se le pone la razón social de ARCA y el CUIT en dígitos.
 //   - Facturas: clave (movimiento, tipo, PV, número [+ CUIT en recibidas]) normalizada; nunca pisa una existente,
 //     solo completa el CAE si faltaba. Notas de crédito como "NDC A" (restan en cuenta corriente).
-//   - Viajes: SOLO para filas con origen/destino (Detalle de Ventas o evidencia extra): estado FACTURADO, precio = neto
+//   - Viajes: SOLO con evidencia de origen/destino (Detalle de Ventas, evidencia extra o descripción del PDF; si hay
+//     varias para la misma factura gana la planilla y se avisa si no coinciden): estado FACTURADO, precio = neto
 //     (sin IVA), vinculados por FacturaViaje + Factura.viajeId. Facturas anuladas por una NC del mismo importe no
 //     llevan viaje. Si la factura ya tiene el viaje placeholder "Sin registrar" (prisma/seed-migrate-clientes.mjs),
-//     se completa ese en vez de crear otro.
+//     se completa ese en vez de crear otro. Mismo cliente e importe NO es duplicado (p.ej. dos fletes locales).
 //   - Si la evidencia de viaje cita una factura que no está en ningún CSV ni en la DB, la crea sin CAE (para completar).
 //   - Empleados por legajo y vehículos por patente: crea los que faltan; en los existentes solo completa campos vacíos.
 import fs from "node:fs";
 import path from "node:path";
-import { inflateRawSync } from "node:zlib";
+import crypto from "node:crypto";
+import { inflateRawSync, inflateSync } from "node:zlib";
 
 // ───────────────────────── argumentos y seguridad ─────────────────────────
 
@@ -120,19 +126,75 @@ function fechaCelda(v) {
   return arca.fechaComprobante(s);
 }
 
-/** "ROSARIO" → "Rosario, Santa Fe". Lo que no está en la tabla queda como vino (en Título). */
+/** Localidad → "Localidad, Provincia" (tabla chica, ampliar a mano). Lo que no está queda como vino (en Título) y sin provincia. */
 const LUGARES = {
   ROSARIO: "Rosario, Santa Fe",
   CORDOBA: "Córdoba, Córdoba",
   "BUENOS AIRES": "Buenos Aires",
+  CABA: "Ciudad Autónoma de Buenos Aires",
+  "CAPITAL FEDERAL": "Ciudad Autónoma de Buenos Aires",
   "RIO SEGUNDO": "Río Segundo, Córdoba",
+  "VILLA MARIA": "Villa María, Córdoba",
+  "RIO CUARTO": "Río Cuarto, Córdoba",
+  "MARCOS JUAREZ": "Marcos Juárez, Córdoba",
+  "SAN FRANCISCO": "San Francisco, Córdoba",
+  LINCOLN: "Lincoln, Buenos Aires",
+  "SAN NICOLAS": "San Nicolás, Buenos Aires",
+  PERGAMINO: "Pergamino, Buenos Aires",
+  JUNIN: "Junín, Buenos Aires",
+  ZARATE: "Zárate, Buenos Aires",
+  CAMPANA: "Campana, Buenos Aires",
+  "LA PLATA": "La Plata, Buenos Aires",
+  "MAR DEL PLATA": "Mar del Plata, Buenos Aires",
+  "BAHIA BLANCA": "Bahía Blanca, Buenos Aires",
+  "SANTA FE": "Santa Fe, Santa Fe",
+  ROLDAN: "Roldán, Santa Fe",
+  FUNES: "Funes, Santa Fe",
+  "SAN LORENZO": "San Lorenzo, Santa Fe",
+  "PUERTO SAN MARTIN": "Puerto General San Martín, Santa Fe",
+  TIMBUES: "Timbúes, Santa Fe",
+  "VILLA GOBERNADOR GALVEZ": "Villa Gobernador Gálvez, Santa Fe",
+  "ARROYO SECO": "Arroyo Seco, Santa Fe",
+  "VILLA CONSTITUCION": "Villa Constitución, Santa Fe",
+  "CANADA DE GOMEZ": "Cañada de Gómez, Santa Fe",
+  CASILDA: "Casilda, Santa Fe",
+  "VENADO TUERTO": "Venado Tuerto, Santa Fe",
+  RAFAELA: "Rafaela, Santa Fe",
+  PARANA: "Paraná, Entre Ríos",
+  MENDOZA: "Mendoza, Mendoza",
+  TUCUMAN: "San Miguel de Tucumán, Tucumán",
 };
-function lugar(v) {
+const PROVINCIAS_N = new Set(
+  ["Buenos Aires", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes", "Entre Ríos", "Formosa", "Jujuy", "La Pampa",
+    "La Rioja", "Mendoza", "Misiones", "Neuquén", "Río Negro", "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe",
+    "Santiago del Estero", "Tierra del Fuego", "Tucumán", "Ciudad Autónoma de Buenos Aires"].map(norm)
+);
+const lugaresSinProvincia = new Map(); // texto → [facturas/archivos]
+function lugar(v, ref = "") {
   const s = String(v ?? "").trim();
   if (!s) return "";
   if (LUGARES[norm(s)]) return LUGARES[norm(s)];
-  if (s.includes(",") || s !== s.toUpperCase()) return s;
-  return s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  const t = s.includes(",") || s !== s.toUpperCase() ? s : s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  if (!s.includes(",") && !PROVINCIAS_N.has(norm(s))) lugaresSinProvincia.set(t, [...(lugaresSinProvincia.get(t) ?? []), ref].filter(Boolean));
+  return t;
+}
+
+/**
+ * Regla del dueño para la descripción de las facturas:
+ *   "Flete a X" = Rosario → X · "Flete desde X" = X → Rosario · "Flete desde X a Y" = X → Y · "Flete local" = Rosario → Rosario.
+ *   "Flete X" (sin "a"/"desde", p.ej. "FLETE LINCOLN") se toma como "Flete a X".
+ * Devuelve { origen, destino } crudos (sin pasar por lugar()) o null si la descripción no es un flete reconocible.
+ */
+const BASE = "Rosario";
+function rutaDesdeDescripcion(desc) {
+  const s = String(desc ?? "").replace(/\s+/g, " ").trim().replace(/[.;]+$/, "");
+  let m;
+  if (/^flete local$/i.test(s)) return { origen: BASE, destino: BASE };
+  if ((m = s.match(/^flete desde (.+?) (?:a|hasta) (.+)$/i))) return { origen: m[1], destino: m[2] };
+  if ((m = s.match(/^flete desde (.+)$/i))) return { origen: m[1], destino: BASE };
+  if ((m = s.match(/^flete (?:a|hasta|para) (.+)$/i))) return { origen: BASE, destino: m[1] };
+  if ((m = s.match(/^flete (?!de |del |por )([\p{L} ]+)$/iu))) return { origen: BASE, destino: m[1], implicito: true };
+  return null;
 }
 
 // ───────────────────────── lectura de archivos ─────────────────────────
@@ -229,13 +291,165 @@ function matrizACsv(filas) {
     .join("\n");
 }
 
+// ── PDF de factura de ARCA ("Comprobante en línea"): solo lo necesario para leer el texto ──
+// Vienen cifrados con RC4 (Standard, V1/V2, R2/R3) y clave de usuario vacía; no se soporta AES (V4/V5).
+
+/** String literal de PDF que empieza en `at` (en el "(") → bytes. */
+function pdfLiteral(str, at) {
+  const out = [];
+  let i = at + 1;
+  let depth = 1;
+  const esc = { n: 10, r: 13, t: 9, b: 8, f: 12, "(": 40, ")": 41, "\\": 92 };
+  while (i < str.length) {
+    const c = str[i];
+    if (c === "\\") {
+      const n = str[i + 1];
+      if (n in esc) {
+        out.push(esc[n]);
+        i += 2;
+      } else if (/[0-7]/.test(n)) {
+        const o = str.slice(i + 1, i + 4).match(/^[0-7]{1,3}/)[0];
+        out.push(parseInt(o, 8) & 255);
+        i += 1 + o.length;
+      } else if (n === "\r" || n === "\n") {
+        i += 2;
+        if (n === "\r" && str[i] === "\n") i++;
+      } else {
+        out.push(n.charCodeAt(0));
+        i += 2;
+      }
+    } else if (c === "(") {
+      depth++;
+      out.push(40);
+      i++;
+    } else if (c === ")") {
+      if (!--depth) break;
+      out.push(41);
+      i++;
+    } else {
+      out.push(c.charCodeAt(0) & 255);
+      i++;
+    }
+  }
+  return Buffer.from(out);
+}
+
+function rc4(key, data) {
+  const S = Array.from({ length: 256 }, (_, i) => i);
+  for (let i = 0, j = 0; i < 256; i++) {
+    j = (j + S[i] + key[i % key.length]) & 255;
+    [S[i], S[j]] = [S[j], S[i]];
+  }
+  const out = Buffer.alloc(data.length);
+  for (let n = 0, i = 0, j = 0; n < data.length; n++) {
+    i = (i + 1) & 255;
+    j = (j + S[i]) & 255;
+    [S[i], S[j]] = [S[j], S[i]];
+    out[n] = data[n] ^ S[(S[i] + S[j]) & 255];
+  }
+  return out;
+}
+
+/** Texto de cada content stream de un PDF (una línea por bloque de texto). */
+function textosPdf(buf) {
+  const s = buf.toString("latin1");
+  const md5 = (b) => crypto.createHash("md5").update(b).digest();
+  let clave = null;
+  let largo = 5;
+  const iEnc = s.search(/\/Filter\s*\/Standard/);
+  if (/\/Encrypt\s+\d+/.test(s) && iEnc >= 0) {
+    const enc = s.slice(s.lastIndexOf("<<", iEnc), s.indexOf("endobj", iEnc));
+    const V = Number(enc.match(/\/V\s+(\d+)/)?.[1] ?? 0);
+    const R = Number(enc.match(/\/R\s+(\d+)/)?.[1] ?? 2);
+    if (V > 2) throw new Error("PDF cifrado con AES (no soportado)");
+    const iO = enc.search(/\/O\s*[(<]/);
+    const tO = enc.slice(iO + 2).trimStart();
+    const O = tO[0] === "<" ? Buffer.from(tO.slice(1, tO.indexOf(">")), "hex") : pdfLiteral(tO, 0);
+    const P = Buffer.alloc(4);
+    P.writeInt32LE(Number(enc.match(/\/P\s+(-?\d+)/)[1]));
+    largo = R >= 3 ? Number(enc.match(/\/Length\s+(\d+)/)?.[1] ?? 40) / 8 : 5;
+    const id0 = Buffer.from(s.match(/\/ID\s*\[\s*<([0-9a-fA-F]+)>/)?.[1] ?? "", "hex");
+    const PAD = Buffer.from("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A", "hex");
+    clave = md5(Buffer.concat([PAD, O, P, id0]));
+    if (R >= 3) for (let k = 0; k < 50; k++) clave = md5(clave.subarray(0, largo));
+    clave = clave.subarray(0, largo);
+  }
+  const textos = [];
+  for (const m of s.matchAll(/(\d+)\s+(\d+)\s+obj\b/g)) {
+    const fin = s.indexOf("endobj", m.index);
+    const st = s.indexOf("stream", m.index);
+    if (st < 0 || fin < 0 || st > fin) continue;
+    let ini = st + 6;
+    if (s[ini] === "\r") ini++;
+    if (s[ini] === "\n") ini++;
+    let datos = buf.subarray(ini, s.indexOf("endstream", ini));
+    if (clave) {
+      const num = Number(m[1]);
+      const gen = Number(m[2]);
+      const k = md5(Buffer.concat([clave, Buffer.from([num & 255, (num >> 8) & 255, (num >> 16) & 255, gen & 255, (gen >> 8) & 255])]));
+      datos = rc4(k.subarray(0, Math.min(largo + 5, 16)), datos);
+    }
+    let d;
+    try {
+      d = inflateSync(datos).toString("latin1");
+    } catch {
+      continue;
+    }
+    if (!/T[jJ]/.test(d)) continue;
+    const partes = [];
+    for (const t of d.matchAll(/\[((?:\((?:\\.|[^\\)])*\)|[^\]])*)\]\s*TJ|(\((?:\\.|[^\\)])*\))\s*Tj|\b(T\*|Td|TD|BT)\b/g)) {
+      if (t[3]) partes.push("\n");
+      else partes.push([...(t[1] ?? t[2]).matchAll(/\((?:\\.|[^\\)])*\)/g)].map((q) => pdfLiteral(q[0], 0).toString("latin1")).join(""));
+    }
+    textos.push(partes.join("").split("\n").map((l) => l.trim()).filter(Boolean));
+  }
+  return textos;
+}
+
+/** Factura de ARCA en PDF → { tipo, pv, nro, fecha, cuit, razon, neto, items:[{ desc, cantidad, subtotal }] } o null. */
+function facturaDesdePdf(buf) {
+  const l = textosPdf(buf).find((x) => x.includes("Comp. Nro:"));
+  if (!l) return null;
+  const tipoIdx = l.findIndex((x, i) => /^(FACTURA|NOTA DE CR[EÉ]DITO|NOTA DE D[EÉ]BITO)$/i.test(x) && /^[ABCM]$/.test(l[i + 1] ?? ""));
+  if (tipoIdx < 0) return null;
+  const clase = norm(l[tipoIdx]);
+  const letra = l[tipoIdx + 1];
+  const tipo = `${clase === "FACTURA" ? "FAC" : clase.includes("CREDITO") ? "NDC" : "NDB"} ${letra}`;
+  const iNro = l.findIndex((x, i) => /^\d{4,5}$/.test(x) && /^\d{8}$/.test(l[i + 1] ?? ""));
+  if (iNro < 0) return null;
+  const cuits = l.filter((x) => /^\d{11}$/.test(x));
+  const iCuit = l.indexOf(cuits[1]);
+  // Fechas en orden: período desde, hasta, vto. de pago, emisión.
+  const fechas = l.filter((x) => /^\d{2}\/\d{2}\/\d{4}$/.test(x));
+  const num = (x) => (/^-?[\d.]*\d,\d{2}$/.test(x ?? "") ? arca.numeroAR(x) : null);
+  const iNeto = l.findIndex((x) => /^Importe Neto Gravado/i.test(x));
+  // Ítems: entre "Subtotal c/IVA" y "CAE N°:" → [código] descripción cantidad unidad precio %bonif subtotal alícuota subtotal-c/IVA
+  const ini = l.indexOf("Subtotal c/IVA");
+  const fin = l.findIndex((x, i) => i > ini && /^CAE N/.test(x));
+  const cuerpo = ini >= 0 && fin > ini ? l.slice(ini + 1, fin).filter((x) => !/ORO BLANCO/i.test(x)) : [];
+  const items = [];
+  let desc = [];
+  for (let i = 0; i < cuerpo.length; i++) {
+    const x = cuerpo[i];
+    if (num(x) !== null && desc.length) {
+      items.push({ desc: desc.join(" "), cantidad: num(x), subtotal: num(cuerpo[i + 4]) });
+      desc = [];
+      i += 6;
+    } else if (num(x) === null && !/^\d+$/.test(x)) desc.push(x);
+  }
+  return {
+    tipo, pv: Number(l[iNro]), nro: Number(l[iNro + 1]), fecha: fechas[3] ? arca.fechaComprobante(fechas[3]) : null,
+    cuit: cuits[1] ?? "", razon: iCuit >= 0 ? l[iCuit + 1] ?? "" : "", neto: iNeto >= 0 ? num(l[iNeto + 1]) : null, items,
+  };
+}
+
 function listarArchivos(dir) {
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith(".") || e.name.startsWith("~$")) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...listarArchivos(p));
-    else if (/\.(csv|zip|txt|xlsx)$/i.test(e.name)) out.push(p);
+    else if (/\.(csv|zip|txt|xlsx|pdf)$/i.test(e.name)) out.push(p);
   }
   return out.sort();
 }
@@ -255,13 +469,17 @@ function encabezadoViajes(filas) {
       neto: h.findIndex((x) => x === "NETO" || x === "NETO S IVA" || x === "NETO SIN IVA" || x === "IMPORTE NETO"),
       viajes: idx("VIAJES", "CANTIDAD"),
       fuente: idx("FUENTE"),
+      descripcion: idx("DESCRIPCION", "DETALLE", "CONCEPTO"),
     };
-    if (cols.origen >= 0 && cols.destino >= 0 && cols.numero >= 0) return { fila: i, cols };
+    if (cols.numero >= 0 && ((cols.origen >= 0 && cols.destino >= 0) || cols.descripcion >= 0)) return { fila: i, cols };
   }
   return null;
 }
 
 const leidos = { comprobantes: [], viajes: [], empleados: [], vehiculos: [], ignorados: [] };
+const avisos = [];
+const descripcionesRaras = []; // descripciones de factura que no se entendieron como flete
+const interpretadas = []; // "FLETE LINCOLN" → "Flete a Lincoln"
 
 function leerTablaSimple(texto) {
   const filas = arca.parsearCsv(texto).filter((f) => !String(f[0] ?? "").trim().startsWith("#"));
@@ -283,6 +501,40 @@ for (const archivo of listarArchivos(CARPETA)) {
       leidos.vehiculos.push(...leerTablaSimple(arca.decodificarTexto(buf)).map((r) => ({ ...r, archivo: rel })));
       continue;
     }
+    if (/\.pdf$/i.test(nombre)) {
+      const fc = facturaDesdePdf(buf);
+      if (!fc) continue; // otro PDF (recibo, constancia…): no es una factura de ARCA
+      if (!fc.tipo.startsWith("FAC")) continue;
+      const nro = nroFmt(fc.tipo, fc.pv, fc.nro);
+      const fletes = fc.items.map((it) => ({ ...it, ruta: rutaDesdeDescripcion(it.desc) }));
+      for (const it of fletes) if (!it.ruta) descripcionesRaras.push(`${nro} (${rel}): "${it.desc}"`);
+      const ok = fletes.filter((it) => it.ruta);
+      if (!ok.length) continue;
+      const rutas = new Set(ok.map((it) => `${norm(it.ruta.origen)}>${norm(it.ruta.destino)}`));
+      if (rutas.size > 1 || ok.length !== fletes.length) {
+        avisos.push(`${nro} (${rel}): varios ítems con distinto recorrido; cargar el viaje a mano`);
+        continue;
+      }
+      const cantidad = ok.reduce((a, it) => a + (it.cantidad ?? 0), 0);
+      const descs = [...new Set(ok.map((it) => it.desc))].join(" + ");
+      if (ok.some((it) => it.ruta.implicito)) interpretadas.push(`${nro}: "${descs}" → tomado como "Flete a ${ok[0].ruta.destino}"`);
+      leidos.viajes.push({
+        archivo: rel,
+        de: "pdf",
+        fuente: `PDF ${nombre} ("${descs}")`,
+        fecha: fc.fecha,
+        numeroTxt: nro,
+        comp: { tipo: fc.tipo, pv: fc.pv, nro: fc.nro },
+        cliente: fc.razon,
+        cuit: fc.cuit,
+        origen: lugar(ok[0].ruta.origen, nro),
+        destino: lugar(ok[0].ruta.destino, nro),
+        neto: fc.neto,
+        // Cantidad entera > 1 en un flete = varios viajes; si no, uno.
+        viajes: Number.isInteger(cantidad) && cantidad > 1 ? cantidad : 1,
+      });
+      continue;
+    }
     const matriz = esXlsx ? filasXlsx(buf) : null;
     const texto = esXlsx ? matrizACsv(matriz) : arca.textoDesdeArchivo(buf);
     const tabla = matriz ?? arca.parsearCsv(texto);
@@ -293,17 +545,23 @@ for (const archivo of listarArchivos(CARPETA)) {
       for (const f of tabla.slice(ev.fila + 1)) {
         if (cel(f, 0).startsWith("#")) continue;
         if (!cel(f, cols.numero) && !cel(f, cols.fecha)) continue;
+        // Sin origen/destino pero con descripción ("Flete a Córdoba"): se aplica la regla de la descripción.
+        const desc = cel(f, cols.descripcion);
+        const ruta = !cel(f, cols.origen) && !cel(f, cols.destino) && desc ? rutaDesdeDescripcion(desc) : null;
+        if (desc && !cel(f, cols.origen) && !cel(f, cols.destino) && !ruta) descripcionesRaras.push(`${cel(f, cols.numero)} (${rel}): "${desc}"`);
+        const ref = `${cel(f, cols.numero)} (${rel})`;
         leidos.viajes.push({
           archivo: rel,
-          fuente: cel(f, cols.fuente) || nombre,
+          de: "planilla",
+          fuente: cel(f, cols.fuente) || (desc ? `${nombre} ("${desc}")` : nombre),
           fecha: fechaCelda(cel(f, cols.fecha)),
           numeroTxt: cel(f, cols.numero),
           comp: parsearNumero(cel(f, cols.numero)),
           cliente: cel(f, cols.cliente),
           cuit: dig(cel(f, cols.cuit)),
-          origen: lugar(cel(f, cols.origen)),
-          destino: lugar(cel(f, cols.destino)),
-          neto: arca.numeroAR(cel(f, cols.neto)),
+          origen: lugar(ruta?.origen ?? cel(f, cols.origen), ref),
+          destino: lugar(ruta?.destino ?? cel(f, cols.destino), ref),
+          neto: cel(f, cols.neto) ? arca.numeroAR(cel(f, cols.neto)) : null,
           viajes: Math.max(1, Number(dig(cel(f, cols.viajes))) || 1),
         });
       }
@@ -319,7 +577,6 @@ for (const archivo of listarArchivos(CARPETA)) {
 
 // Dedupe de comprobantes entre archivos (el CSV de noviembre y el de diciembre se pisan).
 const comprobantes = new Map();
-const avisos = [];
 for (const c of leidos.comprobantes) {
   const k = claveFactura(c.movimiento, c.tipo, c.puntoVenta, c.numero, c.cuit);
   const prev = comprobantes.get(k);
@@ -333,6 +590,30 @@ for (const c of leidos.comprobantes) {
 }
 const emitidas = [...comprobantes.values()].filter((c) => c.movimiento === "emitida");
 const recibidas = [...comprobantes.values()].filter((c) => c.movimiento === "recibida");
+
+// Evidencia de viajes: una sola fila por factura. La planilla (origen/destino explícitos) gana sobre la descripción
+// del PDF; si dicen otra cosa, se avisa. Las NC de la planilla quedan todas (se usan para detectar anuladas).
+{
+  const porFactura = new Map();
+  const quedan = [];
+  for (const v of [...leidos.viajes].sort((a, b) => (a.de === "pdf") - (b.de === "pdf"))) {
+    if (!v.comp || v.comp.tipo.startsWith("NDC")) {
+      quedan.push(v);
+      continue;
+    }
+    const k = claveFactura("emitida", v.comp.tipo, v.comp.pv, v.comp.nro);
+    const prev = porFactura.get(k);
+    if (!prev) {
+      porFactura.set(k, v);
+      quedan.push(v);
+    } else if (norm(prev.origen) !== norm(v.origen) || norm(prev.destino) !== norm(v.destino)) {
+      avisos.push(
+        `${nroFmt(v.comp.tipo, v.comp.pv, v.comp.nro)}: ${prev.archivo} dice ${prev.origen} → ${prev.destino} y ${v.archivo} ${v.origen} → ${v.destino}; se usa ${prev.archivo}`
+      );
+    }
+  }
+  leidos.viajes = quedan;
+}
 
 // ───────────────────────── plan + ejecución ─────────────────────────
 
@@ -426,7 +707,7 @@ async function ejecutar(db) {
   const ncs = leidos.viajes.filter((v) => v.comp?.tipo.startsWith("NDC"));
   for (const v of leidos.viajes) {
     if (!v.comp || v.comp.tipo.startsWith("NDC")) continue;
-    const nc = ncs.find((n) => norm(n.cliente) === norm(v.cliente) && n.neto !== null && v.neto !== null && Math.abs(Math.abs(n.neto) - v.neto) < 0.01);
+    const nc = ncs.find((n) => n.archivo === v.archivo && norm(n.cliente) === norm(v.cliente) && n.neto !== null && v.neto !== null && Math.abs(Math.abs(n.neto) - v.neto) < 0.01);
     if (nc) {
       anuladas.add(claveFactura("emitida", v.comp.tipo, v.comp.pv, v.comp.nro));
       ncs.splice(ncs.indexOf(nc), 1);
@@ -662,6 +943,18 @@ if (info.detalle.length) {
 if (info.anuladas.length) {
   console.log("\nFacturas anuladas por NC (sin viaje):");
   for (const a of info.anuladas) console.log(`  ${a}`);
+}
+if (interpretadas.length) {
+  console.log("\nDescripciones interpretadas (sin \"a\"/\"desde\"):");
+  for (const d of interpretadas) console.log(`  ${d}`);
+}
+if (descripcionesRaras.length) {
+  console.log("\nDescripciones de factura que no se entendieron como flete (sin viaje):");
+  for (const d of descripcionesRaras) console.log(`  ? ${d}`);
+}
+if (lugaresSinProvincia.size) {
+  console.log("\nLugares sin provincia (no están en la tabla LUGARES del script; quedan como texto):");
+  for (const [t, refs] of lugaresSinProvincia) console.log(`  ? ${t}${refs.length ? ` — ${[...new Set(refs)].join(", ")}` : ""}`);
 }
 console.log(`\nFacturas emitidas SIN viaje (sin origen/destino conocido, ${info.sinViaje.length}) — para que el dueño complete:`);
 for (const s of info.sinViaje) console.log(`  ${dia(s.fecha)}  ${s.nombre}  ${s.razon.padEnd(32)} neto ${pesos(s.neto).padStart(16)}${s.nota ? `  (${s.nota})` : ""}`);
