@@ -31,39 +31,48 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
   }
 
-  const updated = await prisma.viaje.update({
-    where: { id },
-    data: {
-      ...(body.fecha !== undefined && { fecha: body.fecha ? new Date(body.fecha) : null }),
-      ...(body.fechaSolicitud !== undefined && { fechaSolicitud: body.fechaSolicitud ? new Date(body.fechaSolicitud) : null }),
-      ...(body.origen && { origen: body.origen }),
-      ...(body.destino && { destino: body.destino }),
-      ...(body.tipoCarga && { tipoCarga: body.tipoCarga }),
-      ...(body.pesoVgm !== undefined && { pesoVgm: body.pesoVgm ? parseFloat(body.pesoVgm) : null }),
-      ...(body.tara !== undefined && { tara: body.tara ? parseFloat(body.tara) : null }),
-      ...(body.cliente && { cliente: body.cliente }),
-      ...(body.empresa !== undefined && { empresa: body.empresa || null }),
-      ...(body.clienteEmail !== undefined && { clienteEmail: body.clienteEmail || null }),
-      ...(body.clienteTel !== undefined && { clienteTel: body.clienteTel || null }),
-      ...(body.precio !== undefined && { precio: body.precio ? parseFloat(body.precio) : null }),
-      ...(body.precioConIva !== undefined && { precioConIva: body.precioConIva === "true" || body.precioConIva === true }),
-      ...(body.estado && { estado: body.estado }),
-      ...(body.notas !== undefined && { notas: body.notas || null }),
-      ...(body.nroRemito !== undefined && { nroRemito: body.nroRemito || null }),
-      ...(body.vehiculoId !== undefined && { vehiculoId: body.vehiculoId || null }),
-      ...(body.empleadoId !== undefined && { empleadoId: body.empleadoId || null }),
-      ...(body.mensaje !== undefined && { mensaje: body.mensaje || null }),
-      ...(body.clienteId !== undefined && { clienteId: body.clienteId || null }),
-      ...(body.contenedorNum !== undefined && {
-        contenedorNum: body.contenedorNum ? String(body.contenedorNum).toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null,
-      }),
-      ...(body.tipoContenedor !== undefined && { tipoContenedor: body.tipoContenedor || null }),
-      ...(body.booking !== undefined && { booking: body.booking || null }),
-      ...(body.armador !== undefined && { armador: body.armador ? String(body.armador).toUpperCase() : null }),
-      ...(body.buque !== undefined && { buque: body.buque || null }),
-      ...(body.voyageNum !== undefined && { voyageNum: body.voyageNum || null }),
-    },
-  });
+  const data = {
+    ...(body.fecha !== undefined && { fecha: body.fecha ? new Date(body.fecha) : null }),
+    ...(body.fechaSolicitud !== undefined && { fechaSolicitud: body.fechaSolicitud ? new Date(body.fechaSolicitud) : null }),
+    ...(body.origen && { origen: body.origen }),
+    ...(body.destino && { destino: body.destino }),
+    ...(body.tipoCarga && { tipoCarga: body.tipoCarga }),
+    ...(body.pesoVgm !== undefined && { pesoVgm: body.pesoVgm ? parseFloat(body.pesoVgm) : null }),
+    ...(body.tara !== undefined && { tara: body.tara ? parseFloat(body.tara) : null }),
+    ...(body.cliente && { cliente: body.cliente }),
+    ...(body.empresa !== undefined && { empresa: body.empresa || null }),
+    ...(body.clienteEmail !== undefined && { clienteEmail: body.clienteEmail || null }),
+    ...(body.clienteTel !== undefined && { clienteTel: body.clienteTel || null }),
+    ...(body.precio !== undefined && { precio: body.precio ? parseFloat(body.precio) : null }),
+    ...(body.precioConIva !== undefined && { precioConIva: body.precioConIva === "true" || body.precioConIva === true }),
+    ...(body.estado && { estado: body.estado }),
+    ...(body.notas !== undefined && { notas: body.notas || null }),
+    ...(body.nroRemito !== undefined && { nroRemito: body.nroRemito || null }),
+    ...(body.vehiculoId !== undefined && { vehiculoId: body.vehiculoId || null }),
+    ...(body.empleadoId !== undefined && { empleadoId: body.empleadoId || null }),
+    ...(body.mensaje !== undefined && { mensaje: body.mensaje || null }),
+    ...(body.clienteId !== undefined && { clienteId: body.clienteId || null }),
+    ...(body.contenedorNum !== undefined && {
+      contenedorNum: body.contenedorNum ? String(body.contenedorNum).toUpperCase().replace(/[^A-Z0-9]/g, "") || null : null,
+    }),
+    ...(body.tipoContenedor !== undefined && { tipoContenedor: body.tipoContenedor || null }),
+    ...(body.booking !== undefined && { booking: body.booking || null }),
+    ...(body.armador !== undefined && { armador: body.armador ? String(body.armador).toUpperCase() : null }),
+    ...(body.buque !== undefined && { buque: body.buque || null }),
+    ...(body.voyageNum !== undefined && { voyageNum: body.voyageNum || null }),
+  };
+
+  // `desde`: estado que el cliente vio al pedir el cambio. Si vino, solo se escribe si el viaje sigue
+  // en ese estado (evita que un botón viejo haga retroceder un viaje que ya avanzó en otra pantalla).
+  if (typeof body.desde === "string" && body.desde) {
+    const { count } = await prisma.viaje.updateMany({ where: { id, estado: body.desde }, data });
+    if (count === 0) {
+      return NextResponse.json({ error: "El viaje cambió, recargá." }, { status: 409 });
+    }
+    return NextResponse.json(await prisma.viaje.findUnique({ where: { id } }));
+  }
+
+  const updated = await prisma.viaje.update({ where: { id }, data });
 
   return NextResponse.json(updated);
 }

@@ -58,10 +58,12 @@ export default function ViajeAvanzar({
       const res = await fetch(`/api/viajes/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: sig }),
+        body: JSON.stringify({ estado: sig, desde: estado }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
+        // 409: otro cambio se adelantó; se trae el estado real para que el botón deje de estar viejo.
+        if (res.status === 409) router.refresh();
         throw new Error(data?.error ?? "No se pudo cambiar el estado. Probá de nuevo.");
       }
       router.refresh();
