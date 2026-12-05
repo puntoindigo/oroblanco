@@ -1,3 +1,4 @@
+> **Histórico** (2026-11-19). El estado actual está en `docs/ESTADO.md`.
 # Plan — Oro Blanco Transporte y Logística
 
 **Fecha:** 2026-11-19  
