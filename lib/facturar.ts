@@ -2,6 +2,7 @@
 // lib/facturar-calculo.ts (agrupado, IVA, textos) y lib/facturar-arca.ts (nombre de archivo, lectura IA).
 import { Prisma, type EstadoViaje } from "@prisma/client";
 import { prisma } from "./prisma";
+import { NO_ARCHIVADO } from "./viajes-archivo";
 import { visionIA } from "./eir";
 import { IA_SITE_ID } from "./ia";
 import { soloDigitosCuit } from "./comprobantes-arca";
@@ -14,7 +15,7 @@ import { parsearLecturaFactura, PROMPT_FACTURA, type BorradorFactura, type Lectu
  * - Sin factura EMITIDA vinculada, ni por Factura.viajeId ni por el puente FacturaViaje.
  * - Con `incluirOtros`: también PENDIENTE / EN_CURSO / EN_TPR con fecha ya pasada (fletes sin EIR que nadie
  *   cerró) y FACTURADO sin factura cargada (marcados a mano, falta adjuntar el comprobante).
- * Nunca PRESUPUESTO, CANCELADO ni COBRADO.
+ * Nunca PRESUPUESTO, CANCELADO ni COBRADO, ni archivados (lib/viajes-archivo.ts).
  * El `where` se exporta para contar sin traer los viajes (inicio).
  */
 export function wherePorFacturar(incluirOtros = false, ahora = new Date()): Prisma.ViajeWhereInput {
@@ -28,7 +29,7 @@ export function wherePorFacturar(incluirOtros = false, ahora = new Date()): Pris
         { estado: "FACTURADO" },
       ]
     : [];
-  return { AND: [sinFactura, { OR: [{ estado: "EIR_RECIBIDO" }, ...otros] }] };
+  return { AND: [NO_ARCHIVADO, sinFactura, { OR: [{ estado: "EIR_RECIBIDO" }, ...otros] }] };
 }
 
 export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()): Promise<ViajeFacturable[]> {

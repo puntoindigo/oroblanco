@@ -30,6 +30,8 @@ export async function POST(
       fecha: null,
       nroRemito: null,
       trackingToken: nuevoTrackingToken(),
+      archivado: false,
+      archivadoMotivo: null,
     },
   });
 

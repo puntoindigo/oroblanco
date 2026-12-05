@@ -118,6 +118,7 @@ export async function viajeActivoDe(d: { vehiculoId: string | null; empleadoId: 
   const viajes = await prisma.viaje.findMany({
     where: {
       OR: quien,
+      archivado: false,
       estado: { in: [...ESTADOS_VIAJE_ACTIVO] },
       AND: [
         { OR: [{ fecha: null }, { fecha: { lte: finDeHoy } }] },

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import GastoForm from "@/components/admin/gasto-form";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
-import { requireSession } from "@/lib/require-session";
+import { requirePlata } from "@/lib/permisos";
 import { INCLUDE_GASTO_LISTA, motivoBloqueoGasto } from "@/lib/gastos";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ type Props = { params: Promise<{ id: string }> };
 const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export default async function EditarGastoPage({ params }: Props) {
-  await requireSession();
+  await requirePlata();
   const { id } = await params;
   if (!ID_RE.test(id)) notFound();
   const gasto = await prisma.gasto.findUnique({ where: { id }, include: INCLUDE_GASTO_LISTA });

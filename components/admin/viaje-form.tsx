@@ -85,8 +85,11 @@ export default function ViajeForm({
   vehiculos = [],
   facturasVinculadas = [],
   facturasDisponibles = [],
+  verPrecios = true,
 }: {
   viaje?: ViajeData;
+  /** Precio y facturas: solo con acceso a Plata (lib/permisos.ts). Sin acceso, el precio no se toca. */
+  verPrecios?: boolean;
   vehiculos?: VehiculoOpt[];
   facturasVinculadas?: FacturaItem[];
   facturasDisponibles?: FacturaItem[];
@@ -120,7 +123,8 @@ export default function ViajeForm({
     // Convertir fecha AR → ISO
     data.fecha = fromArgDate(fechaStr);
     // Normalizar precio (quitar separadores de miles)
-    data.precio = parsePesos(precioStr);
+    if (verPrecios) data.precio = parsePesos(precioStr);
+    else delete data.precio;
     // Cliente seleccionado — propagar clienteId y también el nombre de texto (campo requerido en DB)
     if (clienteId) {
       data.clienteId = clienteId;
@@ -239,6 +243,7 @@ export default function ViajeForm({
             <TextField label="Tara (tn)" name="tara" type="number" placeholder="Ej: 7.0" defaultValue={viaje?.tara?.toString() ?? ""} />
 
             {/* Precio con formato pesos es-AR */}
+            {verPrecios && (
             <Field label="Precio (ARS)">
               <div className="relative">
                 <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-acero/70">$</span>
@@ -256,6 +261,7 @@ export default function ViajeForm({
                 />
               </div>
             </Field>
+            )}
           </FormSection>
 
           <FormSection title="Asignación" description="Vehículo y chofer. Avisa si tienen documentación vencida.">
@@ -308,7 +314,7 @@ export default function ViajeForm({
       </form>
 
       {/* Facturas — solo en modo edición */}
-      {isEdit && (
+      {isEdit && verPrecios && (
         <Panel>
           <PanelHeader
             title="Facturas vinculadas"

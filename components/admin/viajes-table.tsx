@@ -28,6 +28,7 @@ type Viaje = {
   empresa: string | null;
   clienteTel: string | null;
   precio: number | null;
+  archivadoMotivo?: string | null;
   vehiculo: Vehiculo;
 };
 
@@ -58,8 +59,17 @@ export default function ViajesTable({
   viajes,
   estado = "",
   periodo: periodoParam,
+  archivados = false,
+  cantArchivados = 0,
+  verPrecios = true,
 }: {
   viajes: Viaje[];
+  /** ?archivados=1: la lista son los archivados (sin filtro de período ni estado). */
+  archivados?: boolean;
+  /** Cantidad de archivados (para el chip). */
+  cantArchivados?: number;
+  /** Precio de cada viaje: solo con acceso a Plata (lib/permisos.ts). */
+  verPrecios?: boolean;
   /** ?estado= de la URL ("" = todos). */
   estado?: string;
   /** ?periodo= de la URL (mes | 3m | todo; por defecto mes). */
@@ -68,23 +78,24 @@ export default function ViajesTable({
   const router = useRouter();
   const filtro = ESTADOS_FILTER.some((e) => e.value === estado) ? estado : "";
   const periodo = PERIODOS.some((p) => p.value === periodoParam) ? periodoParam! : "mes";
-  const params = { estado: filtro || undefined, periodo: periodo === "mes" ? undefined : periodo };
+  const params = { estado: filtro || undefined, periodo: periodo === "mes" ? undefined : periodo, archivados: archivados ? "1" : undefined };
   const [changingId, setChangingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const buscando = q.trim() !== "";
 
   const enPeriodo = useMemo(() => {
+    if (archivados) return viajes;
     const desde = periodo === "mes" ? inicioMes(0) : periodo === "3m" ? inicioMes(2) : null;
     return viajes.filter((v) => !desde || (v.fecha && new Date(v.fecha) >= desde));
-  }, [viajes, periodo]);
+  }, [viajes, periodo, archivados]);
   // Buscando ("V-12", "12", "Córdoba") se busca en todos los viajes, sin filtro de período ni estado.
   const filtered = useMemo(
     () =>
       buscando
         ? viajes.filter((v) => coincideBusquedaViaje(v, q))
-        : enPeriodo.filter((v) => !filtro || v.estado === filtro),
-    [buscando, viajes, q, enPeriodo, filtro]
+        : enPeriodo.filter((v) => archivados || !filtro || v.estado === filtro),
+    [buscando, viajes, q, enPeriodo, filtro, archivados]
   );
 
   const listItems = useMemo(
@@ -136,7 +147,21 @@ export default function ViajesTable({
           className="h-10 pl-8"
         />
       </label>
-      {!buscando && (
+      {(archivados || cantArchivados > 0) && !buscando && (
+        <FiltroChips
+          ruta="/admin/viajes"
+          params={params}
+          param="archivados"
+          label="Archivo"
+          tone="navy"
+          activo={archivados ? "1" : ""}
+          chips={[
+            { value: "", label: "Activos" },
+            { value: "1", label: "Archivados", count: cantArchivados },
+          ]}
+        />
+      )}
+      {!buscando && !archivados && (
         <>
         {/* Filtros: período y estado como chips, guardados en la URL (?periodo=&estado=) */}
         <FiltroChips
@@ -167,7 +192,7 @@ export default function ViajesTable({
       {filtered.length === 0 ? (
         <EmptyState
           icon={Route}
-          title={buscando ? `No hay viajes que coincidan con "${q.trim()}"` : filtro ? `No hay viajes en estado "${ESTADO_VIAJE_LABELS[filtro]}"` : "No hay viajes en este período"}
+          title={buscando ? `No hay viajes que coincidan con "${q.trim()}"` : archivados ? "No hay viajes archivados" : filtro ? `No hay viajes en estado "${ESTADO_VIAJE_LABELS[filtro]}"` : "No hay viajes en este período"}
           description="Probá con otro período o estado, o registrá un viaje nuevo."
           action={<ActionLink href="/admin/viajes/nuevo">Registrar viaje</ActionLink>}
         />
@@ -187,6 +212,7 @@ export default function ViajesTable({
                     <div className="truncate text-[0.95rem] text-navy-light">
                       {v.origen} → {v.destino}
                     </div>
+                    {archivados && v.archivadoMotivo && <div className="truncate text-xs text-acero">{v.archivadoMotivo}</div>}
                   </div>
                   <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", ESTADO_VIAJE_COLORS[v.estado] ?? "bg-gray-100 text-gray-700")}>
                     {ESTADO_VIAJE_LABELS[v.estado] ?? v.estado}
@@ -196,7 +222,7 @@ export default function ViajesTable({
                   <span className="font-mono font-semibold text-navy-light">{formatNumeroViaje(v.numero)}</span>
                   <span>{v.fecha ? new Date(v.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" }) : "Sin fecha"}</span>
                   {v.vehiculo?.patente && <span className="font-mono">{v.vehiculo.patente}</span>}
-                  {v.precio != null && (
+                  {verPrecios && v.precio != null && (
                     <span className="ml-auto font-semibold text-navy">${Math.round(v.precio).toLocaleString("es-AR")}</span>
                   )}
                 </div>
@@ -209,7 +235,7 @@ export default function ViajesTable({
         </ul>
         <TableShell className="hidden md:block" footer={`${filtered.length} viaje${filtered.length !== 1 ? "s" : ""}`}>
             <table className={tableCls}>
-              <TableHead headers={["N°", "Estado", "Fecha", "Cliente", "Ruta", "Tipo", "Precio", "Vehículo", ""]} />
+              <TableHead headers={["N°", "Estado", "Fecha", "Cliente", "Ruta", "Tipo", ...(verPrecios ? ["Precio"] : []), "Vehículo", ""]} />
               <tbody className={tbodyCls}>
                 {filtered.map((v) => (
                   <tr
@@ -244,15 +270,18 @@ export default function ViajesTable({
                       <span className="text-navy-light font-medium">{v.origen}</span>
                       <span className="text-acero mx-1">→</span>
                       <span className="text-navy-light font-medium">{v.destino}</span>
+                      {archivados && v.archivadoMotivo && <div className="mt-0.5 whitespace-normal text-acero">{v.archivadoMotivo}</div>}
                     </td>
                     <td className={cn(tdCls, "text-xs text-acero")}>{v.tipoCarga}</td>
-                    <td className={cn(tdCls, "whitespace-nowrap")}>
-                      {v.precio != null ? (
-                        <span className="text-sm font-semibold text-navy">
-                          ${v.precio.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
-                      ) : "—"}
-                    </td>
+                    {verPrecios && (
+                      <td className={cn(tdCls, "whitespace-nowrap")}>
+                        {v.precio != null ? (
+                          <span className="text-sm font-semibold text-navy">
+                            ${v.precio.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        ) : "—"}
+                      </td>
+                    )}
                     <td className={cn(tdCls, "text-xs text-acero font-mono")}>
                       {v.vehiculo?.patente ?? "—"}
                     </td>

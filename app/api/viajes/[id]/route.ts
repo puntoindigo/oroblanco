@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { puedeVerPlata } from "@/lib/permisos";
+import { datosArchivo } from "@/lib/viajes-archivo";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -10,6 +12,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   const { id } = await params;
   const body = await req.json();
+  // El precio es dato de Plata: sin acceso no se puede cambiar (lib/permisos.ts).
+  if (!puedeVerPlata(session)) delete body.precio;
 
   // Un viaje ya incluido en una liquidación no puede cambiar de chofer ni salir de los estados
   // liquidables; si la liquidación está pagada tampoco puede cambiar el precio.
@@ -60,6 +64,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     ...(body.armador !== undefined && { armador: body.armador ? String(body.armador).toUpperCase() : null }),
     ...(body.buque !== undefined && { buque: body.buque || null }),
     ...(body.voyageNum !== undefined && { voyageNum: body.voyageNum || null }),
+    // Archivar ({ archivado: true, archivadoMotivo }) / desarchivar ({ archivado: false }). Ver lib/viajes-archivo.ts.
+    ...datosArchivo(body),
   };
 
   // `desde`: estado que el cliente vio al pedir el cambio. Si vino, solo se escribe si el viaje sigue

@@ -5,7 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
 import { alertasMantenimiento } from "@/lib/mantenimiento";
 import { listarCuentas } from "@/lib/cuenta-corriente";
-import { resumenPorFacturar } from "@/lib/facturar";
+import { wherePorFacturar } from "@/lib/facturar";
+import { NO_ARCHIVADO } from "@/lib/viajes-archivo";
+import { AVISO_SIN_PLATA, puedeVerPlata } from "@/lib/permisos";
 import { resumenSegurosCacheado } from "@/lib/seguros-cache";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
 import { NUEVO_VIAJE_HREF, PREGUNTAR_HREF } from "@/lib/admin-nav";
@@ -23,12 +25,13 @@ export const dynamic = "force-dynamic";
 //  2. En curso: viajes en la calle, con un botón para pasarlos al estado siguiente.
 //  3. Pendiente: lo que hay que facturar, cobrar o renovar.
 // Los KPIs del mes y el gráfico de facturación se mudaron a /admin/reportes.
+// Sin montos: los totales en $ solo se ven en Plata (lib/permisos.ts). Acá solo cantidades que linkean a Plata.
 
 /** Viajes "en la calle": todavía no terminaron. Los terminados van a "Por facturar". */
 const EN_CURSO = ["PENDIENTE", "EN_CURSO", "EN_TPR"] as const;
 const HORA = 3600_000;
 
-const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 function hace(d: Date, ahora: number): string {
   const min = Math.max(0, Math.round((ahora - d.getTime()) / 60000));
@@ -47,10 +50,10 @@ const ULTIMA_SENAL_CELULAR = {
   select: { ultimaVez: true, ultimaLat: true, ultimaLng: true },
 };
 
-async function getDatos() {
+async function getDatos(verPlata: boolean) {
   const [viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros] = await Promise.all([
     prisma.viaje.findMany({
-      where: { estado: { in: [...EN_CURSO] } },
+      where: { estado: { in: [...EN_CURSO] }, ...NO_ARCHIVADO },
       select: {
         id: true, numero: true, estado: true, cliente: true, empresa: true, origen: true, destino: true, fecha: true,
         contenedorNum: true, ubicacionLat: true, ubicacionLng: true, ubicacionAt: true,
@@ -63,10 +66,10 @@ async function getDatos() {
       take: 100,
     }),
     // Terminados (EIR recibido) sin factura emitida, ni directa ni por el puente FacturaViaje.
-    // Mismo criterio y mismo total (con IVA) que /admin/facturar (lib/facturar.ts), sin traer los viajes.
-    resumenPorFacturar(),
-    prisma.viaje.count({ where: { estado: "PRESUPUESTO" } }),
-    listarCuentas().catch(() => null),
+    // Mismo criterio que /admin/facturar (lib/facturar.ts); solo la cantidad (el total está en Plata).
+    verPlata ? prisma.viaje.count({ where: wherePorFacturar() }) : Promise.resolve(0),
+    prisma.viaje.count({ where: { estado: "PRESUPUESTO", ...NO_ARCHIVADO } }),
+    verPlata ? listarCuentas().catch(() => null) : Promise.resolve(null),
     resumenVencimientos().catch(() => null),
     alertasMantenimiento().catch(() => []),
     // Cacheado 10 min; las rutas de documentos/vehículos/empleados/seguros lo invalidan (tag "seguros").
@@ -75,23 +78,23 @@ async function getDatos() {
   return { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora: Date.now() };
 }
 
-export default async function Inicio() {
-  await requireSession();
-  const { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora } = await getDatos();
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ aviso?: string }> }) {
+  const session = await requireSession();
+  const verPlata = puedeVerPlata(session);
+  const { aviso } = await searchParams;
+  const { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora } = await getDatos(verPlata);
 
   const ordenEstado: Record<string, number> = { EN_TPR: 0, EN_CURSO: 1, PENDIENTE: 2 };
   const enCurso = [...viajes].sort((a, b) => ordenEstado[a.estado] - ordenEstado[b.estado]);
 
-  // Por cobrar: saldo de cuentas corrientes de clientes.
+  // Por cobrar: clientes con saldo en cuenta corriente (solo la cantidad).
   const deudores = cuentas?.filas.filter((f) => f.saldo > 1) ?? [];
-  const porCobrar = cuentas?.totales.saldo ?? 0;
 
   // Vencimientos a 30 días o menos (incluye vencidos).
   const vtoItems = vtos
     ? [...vtos.choferes, ...vtos.vehiculos, vtos.empresa].flatMap((g) => g.items).filter((i) => i.dias != null && i.dias <= 30)
     : [];
   const vtoVencidos = vtoItems.filter((i) => (i.dias ?? 0) < 0).length;
-  const montoPorFacturar = porFacturar.total;
 
   // Seguros: pólizas de vehículos vencidas + choferes sin AP vigente. Solo se muestra si hay algo.
   const segurosAlerta = seguros ? seguros.vencidos + seguros.choferesSinAP : 0;
@@ -104,23 +107,34 @@ export default async function Inicio() {
         .join(" · ")
     : "";
 
+  // Por facturar y por cobrar linkean a Plata: sin permiso de Plata no se muestran.
+  const contadoresPlata = verPlata
+    ? [
+        {
+          href: "/admin/facturar",
+          icon: Receipt,
+          label: "Por facturar",
+          valor: porFacturar,
+          detalle: porFacturar ? plural(porFacturar, "viaje por facturar", "viajes por facturar") : "Nada pendiente",
+          alerta: porFacturar > 0,
+        },
+        {
+          href: "/admin/cuenta-corriente",
+          icon: Wallet,
+          label: "Por cobrar",
+          valor: cuentas ? deudores.length : "—",
+          detalle: cuentas
+            ? deudores.length
+              ? plural(deudores.length, "cliente con saldo", "clientes con saldo")
+              : "Todo cobrado"
+            : "No se pudo calcular",
+          alerta: deudores.length > 0,
+        },
+      ]
+    : [];
+
   const contadores = [
-    {
-      href: "/admin/facturar",
-      icon: Receipt,
-      label: "Por facturar",
-      valor: porFacturar.cantidad,
-      detalle: porFacturar.cantidad ? (montoPorFacturar ? pesos(montoPorFacturar) : "viajes terminados") : "Nada pendiente",
-      alerta: porFacturar.cantidad > 0,
-    },
-    {
-      href: "/admin/cuenta-corriente",
-      icon: Wallet,
-      label: "Por cobrar",
-      valor: cuentas ? deudores.length : "—",
-      detalle: cuentas ? (porCobrar > 1 ? pesos(porCobrar) : "Todo cobrado") : "No se pudo calcular",
-      alerta: porCobrar > 1,
-    },
+    ...contadoresPlata,
     {
       href: "/admin/vencimientos",
       icon: AlarmClock,
@@ -142,6 +156,11 @@ export default async function Inicio() {
 
   return (
     <PageContainer className="max-w-3xl space-y-6 sm:space-y-8">
+      {aviso === AVISO_SIN_PLATA && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Tu cuenta no tiene acceso a la sección Plata.
+        </p>
+      )}
       {/* 1. Nuevo viaje */}
       <Link
         href={NUEVO_VIAJE_HREF}

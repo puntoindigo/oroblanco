@@ -13,9 +13,12 @@ import { resumenVencimientos } from "./vencimientos-server";
 import { TIPOS_DOCUMENTO } from "./vencimientos";
 import { datosSeguros } from "./seguros";
 import { apVigente, ESTADO_PLANILLA_LABEL } from "./seguros-calculo";
+import { NO_ARCHIVADO } from "./viajes-archivo";
 import {
   armarRespuesta,
   DIAS_DEFAULT,
+  esHerramientaPlata,
+  respuestaSinAccesoPlata,
   eleccionDesdeIA,
   ESTADOS_VIAJE_REAL,
   promptConsulta,
@@ -66,7 +69,8 @@ function whereViajesMes(mes: Mes): Prisma.ViajeWhereInput {
 }
 
 async function contarPorEstado(where: Prisma.ViajeWhereInput, estados: readonly EstadoViaje[]) {
-  const g = await prisma.viaje.groupBy({ by: ["estado"], where: { AND: [where, { estado: { in: [...estados] } }] }, _count: { _all: true } });
+  // Sin archivados (lib/viajes-archivo.ts): no son viajes reales.
+  const g = await prisma.viaje.groupBy({ by: ["estado"], where: { AND: [where, NO_ARCHIVADO, { estado: { in: [...estados] } }] }, _count: { _all: true } });
   const porEstado = estados.map((estado) => ({ estado: estado as string, cantidad: g.find((x) => x.estado === estado)?._count._all ?? 0 }));
   return { total: porEstado.reduce((s, e) => s + e.cantidad, 0), porEstado };
 }
@@ -177,7 +181,11 @@ export type ResultadoConsulta = {
  * Pregunta → respuesta. Con IA configurada, la IA elige herramienta y parámetros (validados contra la lista
  * cerrada); si no está o falla, se usa el ruteo por palabras clave. Los números siempre salen de la base.
  */
-export async function responderConsulta(pregunta: string, ahora = new Date()): Promise<ResultadoConsulta> {
+export async function responderConsulta(
+  pregunta: string,
+  ahora = new Date(),
+  { verPlata = false }: { verPlata?: boolean } = {}
+): Promise<ResultadoConsulta> {
   const cat = await cargarCatalogo();
   const porPalabras = rutearPorPalabras(pregunta, cat, ahora);
   let eleccion: Eleccion | null = null;
@@ -191,6 +199,10 @@ export async function responderConsulta(pregunta: string, ahora = new Date()): P
   }
   eleccion ??= porPalabras;
   if (!eleccion) return { respuesta: null, fuente, eleccion: null, aviso };
+  // Montos solo con acceso a Plata (lib/permisos.ts): no se consulta la base.
+  if (!verPlata && esHerramientaPlata(eleccion.herramienta)) {
+    return { respuesta: respuestaSinAccesoPlata(eleccion.herramienta), fuente, eleccion, aviso };
+  }
   return { respuesta: armarRespuesta(await ejecutar(eleccion, cat, ahora)), fuente, eleccion, aviso };
 }
 

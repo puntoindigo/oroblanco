@@ -9,6 +9,7 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
   const viajes = await prisma.viaje.findMany({
+    where: { archivado: false },
     include: { vehiculo: true },
     orderBy: { fecha: "desc" },
   });

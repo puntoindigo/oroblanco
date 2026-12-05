@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const estado = searchParams.get("estado");
 
   const viajes = await prisma.viaje.findMany({
-    where: estado ? { estado: estado as never } : undefined,
+    where: { archivado: false, ...(estado ? { estado: estado as never } : {}) },
     include: { vehiculo: { select: { patente: true, marca: true, modelo: true } } },
     orderBy: { createdAt: "desc" },
   });

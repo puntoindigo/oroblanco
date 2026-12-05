@@ -36,11 +36,7 @@ export default async function MantenimientoPage() {
 
   const vencidos = datos.filter((v) => v.estado === "vencido").length;
   const proximos = datos.filter((v) => v.estado === "proximo").length;
-  const anio = new Date().getUTCFullYear();
-  const costoAnio = flota
-    .flatMap((v) => v.mantenimientos)
-    .filter((m) => m.fecha.getUTCFullYear() === anio)
-    .reduce((s, m) => s + (m.costo ?? 0), 0);
+  // El costo total del año es un monto agregado: se ve en Plata (gastos/reportes), no acá (lib/permisos.ts).
 
   return (
     <PageContainer>
@@ -57,10 +53,9 @@ export default async function MantenimientoPage() {
         />
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <StatCard label="Con service vencido" value={vencidos} tone={vencidos ? "negative" : "default"} icon={Wrench} />
             <StatCard label="Service próximo" value={proximos} hint="≤ 15 días o ≤ 1.000 km" />
-            <StatCard label={`Costo mantenimiento ${anio}`} value={`$${Math.round(costoAnio).toLocaleString("es-AR")}`} />
           </div>
           <MantenimientoClient flota={datos} />
         </>

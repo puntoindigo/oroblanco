@@ -26,7 +26,7 @@ export async function flotaYPersonal(vehiculoId?: string | null, empleadoId?: st
 export async function viajesParaEir(incluirId?: string | null): Promise<ViajeOpt[]> {
   const viajes = await prisma.viaje.findMany({
     where: {
-      OR: [{ estado: { not: "CANCELADO" } }, ...(incluirId ? [{ id: incluirId }] : [])],
+      OR: [{ estado: { not: "CANCELADO" }, archivado: false }, ...(incluirId ? [{ id: incluirId }] : [])],
     },
     select: { id: true, fecha: true, createdAt: true, origen: true, destino: true, cliente: true, empresa: true, contenedorNum: true },
     orderBy: { createdAt: "desc" },

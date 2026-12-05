@@ -4,12 +4,12 @@ import { CreditCard, Upload } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import { FormMessage } from "@/components/ui/form";
-import { requireSession } from "@/lib/require-session";
+import { requirePlata } from "@/lib/permisos";
 
 export const dynamic = "force-dynamic";
 
 export default async function CuentaCorrientePage() {
-  await requireSession();
+  await requirePlata();
   const { filas, totales, sinCliente } = await listarCuentas();
   return (
     <PageContainer>
