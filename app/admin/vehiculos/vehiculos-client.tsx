@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
-import { ArrowDown, ArrowUp, ArrowUpDown, Car, ChevronRight, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Car, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -108,6 +108,7 @@ export default function VehiculosClient({
   const [base, setVehiculos] = useState<Vehiculo[]>(initial);
   const [empleados, setEmpleados] = useState<Empleado[]>(empleadosIniciales);
   const [telepaseDe, setTelepaseDe] = useState<Vehiculo | null>(null);
+  const [verFiltros, setVerFiltros] = useState(false); // en el celular los filtros van plegados
   // Choferes de cada vehículo: los que lo tienen como camión/tractor o como semi/acoplado.
   const vehiculos = useMemo(
     () =>
@@ -169,6 +170,7 @@ export default function VehiculosClient({
   const { activeId } = useAdminKeyboardContext();
 
   const hayFiltros = !!(q || compania || seguro || estado || tipo || tpr);
+  const cantFiltros = [compania, seguro, estado, tipo, tpr].filter(Boolean).length;
   function limpiar() {
     setQ(""); setCompania(""); setSeguro(""); setEstado(""); setTipo(""); setTpr("");
   }
@@ -315,8 +317,9 @@ export default function VehiculosClient({
         />
       ) : (
         <>
-          <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))_auto]">
-            <div className="relative sm:col-span-2 lg:col-span-1">
+          <div className="mb-3 grid grid-cols-1 gap-2 sm:mb-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))_auto]">
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+              <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-acero" aria-hidden />
               <Input
                 type="search"
@@ -327,6 +330,17 @@ export default function VehiculosClient({
                 className="pl-9"
               />
             </div>
+              <button
+                type="button"
+                onClick={() => setVerFiltros((x) => !x)}
+                aria-expanded={verFiltros}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-navy/10 bg-white px-3 text-xs font-semibold text-navy sm:hidden"
+              >
+                <SlidersHorizontal className="size-4" aria-hidden />
+                Filtros{cantFiltros ? ` (${cantFiltros})` : ""}
+              </button>
+            </div>
+            <div className={cn("grid-cols-2 gap-2 sm:contents", verFiltros ? "grid" : "hidden")}>
             <Select value={compania} onChange={(e) => setCompania(e.target.value)} aria-label="Compañía de seguro">
               <option value="">Todas las compañías</option>
               {companias.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
@@ -364,6 +378,7 @@ export default function VehiculosClient({
                 <X className="size-3.5" aria-hidden /> Limpiar
               </button>
             )}
+                      </div>
           </div>
 
           <TableShell footer={hayFiltros ? `${visibles.length} de ${vehiculos.length} vehículos` : undefined}>

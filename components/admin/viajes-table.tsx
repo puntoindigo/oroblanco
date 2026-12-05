@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ESTADO_VIAJE_LABELS, ESTADO_VIAJE_COLORS } from "@/lib/constants";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
-import { Route, Search } from "lucide-react";
+import { Route, Search, SlidersHorizontal } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { coincideBusquedaViaje, formatNumeroViaje } from "@/lib/viaje-numero";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -79,6 +79,12 @@ export default function ViajesTable({
   const filtro = ESTADOS_FILTER.some((e) => e.value === estado) ? estado : "";
   const periodo = PERIODOS.some((p) => p.value === periodoParam) ? periodoParam! : "mes";
   const params = { estado: filtro || undefined, periodo: periodo === "mes" ? undefined : periodo, archivados: archivados ? "1" : undefined };
+  const [verFiltros, setVerFiltros] = useState(false); // en el celular los chips van plegados
+  const resumenFiltros = [
+    archivados ? "Archivados" : null,
+    PERIODOS.find((p) => p.value === periodo)?.label,
+    filtro ? ESTADO_VIAJE_LABELS[filtro] : null,
+  ].filter(Boolean).join(" · ");
   const [changingId, setChangingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -135,18 +141,32 @@ export default function ViajesTable({
   }
 
   return (
-    <div className="space-y-4">
-      <label className="relative block max-w-sm">
-        <span className="sr-only">Buscar viaje</span>
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-acero" aria-hidden />
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por número, cliente o destino"
-          className="h-10 pl-8"
-        />
-      </label>
+    <div className="space-y-2 sm:space-y-4">
+      <div className="flex items-center gap-2">
+        <label className="relative block min-w-0 flex-1 sm:max-w-sm">
+          <span className="sr-only">Buscar viaje</span>
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-acero" aria-hidden />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar número, cliente, destino"
+            className="h-10 pl-8"
+          />
+        </label>
+        {!buscando && (
+          <button
+            type="button"
+            onClick={() => setVerFiltros((x) => !x)}
+            aria-expanded={verFiltros}
+            className="inline-flex h-10 max-w-[45%] shrink-0 items-center gap-1.5 rounded-lg border border-navy/10 bg-white px-3 text-xs font-semibold text-navy sm:hidden"
+          >
+            <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{resumenFiltros || "Filtros"}</span>
+          </button>
+        )}
+      </div>
+      <div className={cn("space-y-2 sm:block sm:space-y-4", verFiltros ? "block" : "hidden")}>
       {(archivados || cantArchivados > 0) && !buscando && (
         <FiltroChips
           ruta="/admin/viajes"
@@ -188,6 +208,7 @@ export default function ViajesTable({
         />
         </>
       )}
+      </div>
 
       {filtered.length === 0 ? (
         <EmptyState
