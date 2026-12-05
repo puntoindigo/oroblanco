@@ -29,8 +29,9 @@ export default async function EditarViajePage({
       select: { id: true, patente: true, marca: true, modelo: true },
       orderBy: { patente: "asc" },
     }),
+    // Por Factura.viajeId o por el puente FacturaViaje (una factura de varios viajes); un solo query, sin duplicados.
     prisma.factura.findMany({
-      where: { viajeId: id },
+      where: { OR: [{ viajeId: id }, { viajes: { some: { viajeId: id } } }] },
       select: { id: true, tipo: true, puntoVenta: true, numero: true, total: true, viajeId: true },
       orderBy: { fecha: "asc" },
     }),

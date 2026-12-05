@@ -334,9 +334,12 @@ export default function ViajeForm({
                     <span className="text-sm font-semibold tabular-nums text-navy">
                       ${f.total.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
                     </span>
-                    <ActionButton variant="danger" onClick={() => unlinkFactura(f.id)}>
-                      Desvincular
-                    </ActionButton>
+                    {/* Las que cubren este viaje por el puente FacturaViaje (cabecera en otro viaje) no se desvinculan desde acá. */}
+                    {f.viajeId === viaje?.id && (
+                      <ActionButton variant="danger" onClick={() => unlinkFactura(f.id)}>
+                        Desvincular
+                      </ActionButton>
+                    )}
                   </div>
                 </li>
               ))}

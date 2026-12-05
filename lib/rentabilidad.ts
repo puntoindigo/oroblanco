@@ -189,6 +189,17 @@ export type TarjetaViaje = {
   alertas: string[];
 };
 
+const SELECT_FACTURA_TABLERO = {
+  id: true, fecha: true, total: true,
+  pagos: { select: { montoAplicado: true, pago: { select: { monto: true } } } },
+} as const;
+
+/** Facturas de un viaje por Factura.viajeId y por el puente FacturaViaje, sin repetir (por id). */
+export function unirFacturas<T extends { id: string }>(directas: T[], puente: T[]): T[] {
+  const vistos = new Set<string>();
+  return [...directas, ...puente].filter((f) => !vistos.has(f.id) && !!vistos.add(f.id));
+}
+
 /** Viajes para el tablero, con alertas calculadas. `incluirExtra` suma PRESUPUESTO y CANCELADO. */
 export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date()): Promise<TarjetaViaje[]> {
   const estados = incluirExtra ? [...COLUMNAS_OPERATIVAS, ...COLUMNAS_EXTRA] : [...COLUMNAS_OPERATIVAS];
@@ -210,9 +221,8 @@ export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date())
       empleado: { select: { nombre: true, apellido: true } },
       vehiculo: { select: { patente: true } },
       eirs: { select: { revisado: true, createdAt: true } },
-      facturas: {
-        select: { fecha: true, total: true, pagos: { select: { montoAplicado: true, pago: { select: { monto: true } } } } },
-      },
+      facturas: { select: SELECT_FACTURA_TABLERO },
+      facturasViaje: { select: { factura: { select: SELECT_FACTURA_TABLERO } } },
     },
     orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
     take: 1000,
@@ -234,14 +244,15 @@ export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date())
     }
 
     if (v.estado === "FACTURADO") {
-      const primera = v.facturas.reduce<Date | null>((m, f) => (!m || f.fecha < m ? f.fecha : m), null);
+      const facturas = unirFacturas(v.facturas, v.facturasViaje.map((fv) => fv.factura));
+      const primera = facturas.reduce<Date | null>((m, f) => (!m || f.fecha < m ? f.fecha : m), null);
       const desde = primera ?? v.updatedAt;
-      const total = v.facturas.reduce((s, f) => s + f.total, 0);
-      const cobrado = v.facturas.reduce(
+      const total = facturas.reduce((s, f) => s + f.total, 0);
+      const cobrado = facturas.reduce(
         (s, f) => s + f.pagos.reduce((a, p) => a + (p.montoAplicado ?? p.pago.monto), 0),
         0
       );
-      const pendiente = v.facturas.length === 0 || cobrado < total - 1;
+      const pendiente = facturas.length === 0 || cobrado < total - 1;
       if (pendiente && t - desde.getTime() > 30 * DIA) alertas.push("Facturado hace más de 30 días sin cobrar");
     }
 
