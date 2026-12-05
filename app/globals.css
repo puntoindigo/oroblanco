@@ -19,6 +19,13 @@
   --color-blanco: #F8F8F4;
   --color-acero: #4A5568;
   --color-ruta: #1E3A5F;
+  /* Rediseño operativo: tokens compartidos del admin (usar estos en vez de hex sueltos). */
+  --color-oro-dark: #9C7F2E; /* oro legible como texto sobre fondo claro */
+  --color-fondo: #F4F5F7; /* fondo del admin: claro y neutro */
+  --color-superficie: #FFFFFF; /* tarjetas y paneles */
+  --color-linea: #E4E7EC; /* bordes de tarjetas */
+  --shadow-card: 0 1px 2px rgb(15 26 46 / 0.05), 0 1px 3px rgb(15 26 46 / 0.04);
+  --shadow-float: 0 -4px 16px rgb(15 26 46 / 0.08);
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -138,4 +145,45 @@ body {
 .font-heading {
   font-family: var(--font-barlow), 'Barlow Condensed', system-ui, sans-serif;
   letter-spacing: -0.02em;
+}
+
+/* ── Admin: rediseño operativo (mobile-first) ─────────────────────────────── */
+
+/* Alto de la barra inferior fija del celular (sin contar el área segura del iPhone). */
+:root {
+  --admin-bottom-nav: 4.25rem;
+}
+
+/* Tipografía un poco más grande en el celular, solo dentro del admin (todo el admin usa rem). */
+@media (max-width: 767px) {
+  html:has(.admin-shell) {
+    font-size: 106.25%; /* 17px */
+  }
+}
+
+/* Tarjeta estándar del admin. */
+@utility card-ob {
+  border-radius: 1rem;
+  border: 1px solid var(--color-linea);
+  background: var(--color-superficie);
+  box-shadow: var(--shadow-card);
+}
+
+/* Botón de acción principal grande (fácil de tocar con el pulgar). */
+@utility btn-xl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0 1.25rem;
+  border-radius: 0.875rem;
+  font-weight: 700;
+  font-size: 1rem;
+  transition: background-color 150ms, opacity 150ms;
+}
+
+/* Espacio para que la barra inferior no tape el final de la página. */
+@utility pb-bottom-nav {
+  padding-bottom: calc(var(--admin-bottom-nav) + env(safe-area-inset-bottom) + 1rem);
 }

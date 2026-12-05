@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, House } from "lucide-react";
-import { ADMIN_NAV_ITEMS, navForPath } from "@/lib/admin-nav";
+import { navForPath } from "@/lib/admin-nav";
 
 // Nombre en singular de cada sección, para "Editar viaje", "Nuevo cliente", etc.
 const SINGULAR: Record<string, { s: string; f?: boolean }> = {
@@ -28,12 +28,14 @@ function buildCrumbs(segments: string[]): Crumb[] {
   // segments[0] === "admin"
   const crumbs: Crumb[] = [];
   const section = segments[1];
-  const sectionHref = `/admin/${section}`;
-  const navItem = ADMIN_NAV_ITEMS.find((i) => i.href === sectionHref);
+  // El ítem de menú más específico (p. ej. /admin/flota/seguros o /admin/viajes/rapido) es la raíz.
+  const navItem = navForPath("/" + segments.join("/"))?.item;
+  const base = navItem ? navItem.href.split("/").filter(Boolean).length : 2;
+  const sectionHref = navItem?.href ?? `/admin/${section}`;
   crumbs.push({ label: navItem?.label ?? section, href: sectionHref });
 
   const sing = SINGULAR[section];
-  for (let i = 2; i < segments.length; i++) {
+  for (let i = base; i < segments.length; i++) {
     const seg = segments[i];
     const href = "/" + segments.slice(0, i + 1).join("/");
     if (seg === "nuevo") {
@@ -62,12 +64,17 @@ export default function AdminBreadcrumb() {
   const segments = pathname.split("/").filter(Boolean); // ["admin", "viajes", "abc123"]
 
   if (segments[0] !== "admin" || segments.length <= 1) return null; // en /admin no hace falta
+  // En el celular la sección y sus pestañas ya están arriba: el breadcrumb solo suma en las subpáginas.
+  const soloEscritorio = navForPath(pathname)?.item.href === pathname;
 
   const group = navForPath(pathname)?.section.label;
   const crumbs = buildCrumbs(segments);
 
   return (
-    <nav aria-label="Ruta de navegación" className="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+    <nav
+      aria-label="Ruta de navegación"
+      className={`mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 ${soloEscritorio ? "hidden md:block" : ""}`}
+    >
       <ol className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-acero">
         <li className="flex items-center">
           <Link href="/admin" className="flex items-center rounded p-0.5 transition-colors hover:text-navy-light" aria-label="Inicio">

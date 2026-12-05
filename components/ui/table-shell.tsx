@@ -20,7 +20,7 @@ export function TableShell({
   ...props
 }: React.ComponentProps<"div"> & { footer?: React.ReactNode; encabezadoFijo?: boolean }) {
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-navy/8 bg-white shadow-[0_1px_2px_rgba(15,26,46,0.04)]", className)} {...props}>
+    <div className={cn("overflow-hidden rounded-xl border border-linea bg-superficie shadow-[var(--shadow-card)]", className)} {...props}>
       {/* Encabezado fijo: la tabla scrollea adentro (alto máx. ≈ la pantalla) y los títulos de columna
           quedan pegados arriba. Sticky necesita que el que scrollea sea este div, no la página. */}
       <div

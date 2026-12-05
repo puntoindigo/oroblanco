@@ -1,9 +1,10 @@
 "use client";
 
-import { ADMIN_NAV } from "@/lib/admin-nav";
+import { ADMIN_NAV, INICIO_ITEM } from "@/lib/admin-nav";
 
 // Secciones: salen del menú (lib/admin-nav.ts) para que la ayuda y el sidebar no se desincronicen.
 const SHORTCUTS = [
+  { group: "Inicio", items: [{ keys: [INICIO_ITEM.key], label: INICIO_ITEM.label }] },
   ...ADMIN_NAV.map((sec) => ({
     group: sec.label,
     items: sec.items.filter((i) => i.key).map((i) => ({ keys: [i.key], label: i.label })),
