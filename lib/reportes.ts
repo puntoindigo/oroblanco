@@ -14,7 +14,7 @@ const SELECT_FACTURA_IVA = {
 } as const;
 
 /** Facturas del mes de un movimiento, sin las de homologación (ARCA de prueba). */
-async function facturasDelMes(mes: Mes, movimiento: "emitida" | "recibida"): Promise<FacturaIva[]> {
+export async function facturasDelMes(mes: Mes, movimiento: "emitida" | "recibida"): Promise<FacturaIva[]> {
   return prisma.factura.findMany({
     where: {
       movimiento,
