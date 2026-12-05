@@ -26,6 +26,7 @@ import {
   Route,
   Scale,
   ShieldCheck,
+  Smartphone,
   Truck,
   UserCog,
   Users,
@@ -86,6 +87,8 @@ export const ADMIN_NAV: NavSection[] = [
       // La página de seguros la construye el stream "seguros".
       { href: "/admin/flota/seguros", label: "Seguros", icon: ShieldCheck, key: "S" },
       { href: "/admin/mantenimiento", label: "Mantenimiento", icon: Wrench, key: "M" },
+      // Celulares de los camiones (stream "dispositivos").
+      { href: "/admin/flota/celulares", label: "Celulares", icon: Smartphone, key: "" },
     ],
   },
   {

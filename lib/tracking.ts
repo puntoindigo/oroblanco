@@ -6,7 +6,7 @@ import { prisma } from "./prisma";
 export const ESTADOS_TRACKING_CERRADO = ["FACTURADO", "COBRADO", "CANCELADO"] as const;
 
 /** El link deja de servir N días después de la fecha del viaje (o de su alta si no tiene fecha). */
-const DIAS_VIGENCIA_TOKEN = 10;
+export const DIAS_VIGENCIA_TOKEN = 10;
 
 /** Máximo de fotos (EIR + tickets) que un link de chofer puede subir por hora. */
 export const MAX_SUBIDAS_CHOFER_POR_HORA = 15;

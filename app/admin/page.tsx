@@ -13,6 +13,7 @@ import { PageContainer } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
 import ViajeAvanzar from "@/components/admin/viaje-avanzar";
 import { cn } from "@/lib/utils";
+import { senalMasReciente } from "@/lib/dispositivos-estado";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,15 @@ function hace(d: Date, ahora: number): string {
   return `hace ${Math.round(h / 24)} d`;
 }
 
+// Última señal del celular asignado al camión/chofer (Flota → Celulares): si es más nueva que la del
+// viaje, es la que se muestra como "GPS hace X".
+const ULTIMA_SENAL_CELULAR = {
+  where: { activo: true, ultimaVez: { not: null } },
+  orderBy: { ultimaVez: "desc" as const },
+  take: 1,
+  select: { ultimaVez: true, ultimaLat: true, ultimaLng: true },
+};
+
 async function getDatos() {
   const [viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros] = await Promise.all([
     prisma.viaje.findMany({
@@ -44,8 +54,8 @@ async function getDatos() {
         id: true, estado: true, cliente: true, empresa: true, origen: true, destino: true, fecha: true,
         contenedorNum: true, ubicacionLat: true, ubicacionLng: true, ubicacionAt: true,
         clienteRel: { select: { nombre: true, empresa: true } },
-        empleado: { select: { nombre: true, apellido: true } },
-        vehiculo: { select: { patente: true } },
+        empleado: { select: { nombre: true, apellido: true, dispositivos: ULTIMA_SENAL_CELULAR } },
+        vehiculo: { select: { patente: true, dispositivos: ULTIMA_SENAL_CELULAR } },
       },
       // Los que ya salieron primero, después los pendientes por fecha.
       orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
@@ -170,8 +180,12 @@ export default async function Inicio() {
               const cliente = v.clienteRel ? v.clienteRel.empresa?.trim() || v.clienteRel.nombre : v.empresa?.trim() || v.cliente;
               const chofer = v.empleado ? [v.empleado.nombre, v.empleado.apellido].filter(Boolean).join(" ") : null;
               const enLaCalle = v.estado !== "PENDIENTE";
-              const gpsViejo = enLaCalle && (!v.ubicacionAt || ahora - v.ubicacionAt.getTime() > 2 * HORA);
-              const mapa = v.ubicacionLat != null && v.ubicacionLng != null ? `https://maps.google.com/?q=${v.ubicacionLat},${v.ubicacionLng}` : null;
+              const senal = [v.vehiculo?.dispositivos[0], v.empleado?.dispositivos[0]].reduce(
+                (m, x) => (x ? senalMasReciente(m, { at: x.ultimaVez, lat: x.ultimaLat, lng: x.ultimaLng }) : m),
+                { at: v.ubicacionAt, lat: v.ubicacionLat, lng: v.ubicacionLng }
+              );
+              const gpsViejo = enLaCalle && (!senal.at || ahora - senal.at.getTime() > 2 * HORA);
+              const mapa = senal.lat != null && senal.lng != null ? `https://maps.google.com/?q=${senal.lat},${senal.lng}` : null;
               return (
                 <li key={v.id} className="card-ob flex flex-col p-4">
                   <div className="flex items-start gap-2">
@@ -196,15 +210,15 @@ export default async function Inicio() {
                       </p>
                     )}
                     {enLaCalle &&
-                      (v.ubicacionAt ? (
+                      (senal.at ? (
                         <p className={cn("flex items-center gap-1.5", gpsViejo && "text-red-600")}>
                           <MapPin aria-hidden />
                           {mapa ? (
                             <a href={mapa} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-                              GPS {hace(v.ubicacionAt, ahora)}
+                              GPS {hace(senal.at, ahora)}
                             </a>
                           ) : (
-                            <>GPS {hace(v.ubicacionAt, ahora)}</>
+                            <>GPS {hace(senal.at, ahora)}</>
                           )}
                         </p>
                       ) : (
