@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
+import { borrarArchivoBlob } from "@/lib/eir";
 import { INCLUDE_GASTO_LISTA, INCLUDE_VINCULOS_GASTO, motivoBloqueoGasto, validarCambiosGasto } from "@/lib/gastos";
 
 type Params = { params: Promise<{ id: string }> };
@@ -68,9 +69,11 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const bloqueo = await chequearEditable(id, "borrar");
   if (bloqueo) return bloqueo;
 
+  const previo = await prisma.gasto.findUnique({ where: { id }, select: { comprobanteUrl: true } });
   const del = await prisma.gasto.deleteMany({
     where: { id, liquidacion: null, mantenimiento: null, factura: null, liquidacionAdelantoId: null },
   });
   if (del.count !== 1) return NextResponse.json({ error: "El gasto se vinculó a otro registro" }, { status: 409 });
+  if (previo?.comprobanteUrl) await borrarArchivoBlob(previo.comprobanteUrl, "gastos");
   return NextResponse.json({ ok: true });
 }

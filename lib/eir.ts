@@ -175,7 +175,7 @@ export function blobConfigurado(): boolean {
 }
 
 /** Carpetas del Blob store privado. */
-export type CarpetaBlob = "eirs" | "pesadas" | "documentos";
+export type CarpetaBlob = "eirs" | "pesadas" | "documentos" | "gastos";
 
 const EXT_POR_TIPO: Record<string, string> = {
   "image/png": "png",
