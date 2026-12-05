@@ -271,6 +271,10 @@ function NuevoClienteInline({
   const completo = digitosCuit(cuit).length === 11;
   const a = useAltaPorCuit(completo ? digitosCuit(cuit) : null, nombreInicial, onCreado);
   const nombreRef = useRef<HTMLInputElement>(null);
+  // Con CUIT ya cargado, el foco va al nombre (solo al abrir: no robarlo cuando aparece/desaparece "Ya existe").
+  useEffect(() => {
+    if (cuitInicial) nombreRef.current?.focus();
+  }, [cuitInicial]);
   const errorCuit = completo && a.valido && !a.valido.ok ? a.valido.error : null;
 
   return (
@@ -300,7 +304,6 @@ function NuevoClienteInline({
             onChange={(e) => a.setNombre(e.target.value)}
             placeholder={a.buscando ? "Buscando en ARCA…" : "Razón social"}
             aria-label="Razón social"
-            autoFocus={!!cuitInicial}
             className="pr-24"
           />
           <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] text-acero">
