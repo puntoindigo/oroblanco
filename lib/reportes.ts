@@ -2,10 +2,11 @@
 // Los cálculos puros están en ./reportes-calculo (testeados en scripts/test-reportes.mts).
 import { prisma } from "./prisma";
 import { clienteLabel } from "./utils";
-import { listarCuentas } from "./cuenta-corriente";
+import { listarCuentas, TIPOS_COBRO } from "./cuenta-corriente";
+import { TIPOS_GASTO } from "./constants";
 import {
-  armarLibroIva, calcularMargen, facturadoMes, gastosPorCategoria, MOVIMIENTO_LIBRO, posicionIva, r2, rangoMes,
-  topClientes, viajesPorEstado, type FacturaIva, type LibroIva, type Mes, type ViajeExport,
+  armarLibroIva, calcularMargen, comprobanteLabel, facturadoMes, gastosPorCategoria, MOVIMIENTO_LIBRO, posicionIva, r2, rangoMes,
+  topClientes, viajesPorEstado, type FacturaIva, type LibroIva, type Mes, type MovimientoPlata, type ViajeExport,
 } from "./reportes-calculo";
 
 const SELECT_FACTURA_IVA = {
@@ -13,18 +14,22 @@ const SELECT_FACTURA_IVA = {
   montoNeto: true, iva: true, otrosTributos: true, total: true, arcaAmbiente: true,
 } as const;
 
-/** Facturas del mes de un movimiento, sin las de homologación (ARCA de prueba). */
-async function facturasDelMes(mes: Mes, movimiento: "emitida" | "recibida"): Promise<FacturaIva[]> {
+type Rango = { gte: Date; lt: Date };
+
+/** Facturas de un rango de fechas y un movimiento, sin las de homologación (ARCA de prueba). */
+async function facturasEn(rango: Rango, movimiento: "emitida" | "recibida"): Promise<FacturaIva[]> {
   return prisma.factura.findMany({
     where: {
       movimiento,
-      fecha: rangoMes(mes),
+      fecha: rango,
       OR: [{ arcaAmbiente: null }, { arcaAmbiente: { not: "homologacion" } }],
     },
     select: SELECT_FACTURA_IVA,
     orderBy: [{ fecha: "asc" }, { numero: "asc" }],
   });
 }
+
+export const facturasDelMes = (mes: Mes, movimiento: "emitida" | "recibida") => facturasEn(rangoMes(mes), movimiento);
 
 export async function libroIva(mes: Mes, libro: LibroIva) {
   return armarLibroIva(await facturasDelMes(mes, MOVIMIENTO_LIBRO[libro]));
@@ -113,6 +118,59 @@ export async function resumenMensual(mes: Mes, hoy = new Date()) {
     topClientes: topClientes(emitidas, 10),
   };
 }
+
+/**
+ * Tarjetas de Plata (/admin/plata) para un rango: facturado (emitidas, NC restan), cobrado (pagos), gastos y
+ * margen con las mismas reglas que el resumen mensual. "Por cobrar" es el saldo de clientes a hoy (no depende del rango).
+ */
+export async function resumenPlata(rango: Rango, hoy = new Date()) {
+  const [emitidas, pagos, gastos, liquidaciones, mantenimientos, cuentas] = await Promise.all([
+    facturasEn(rango, "emitida"),
+    prisma.pago.findMany({
+      where: { fecha: rango },
+      select: { fecha: true, monto: true, tipo: true, nroCheque: true, emisorNombre: true, cliente: { select: { nombre: true, empresa: true } } },
+    }),
+    prisma.gasto.findMany({ where: { fecha: rango }, select: { fecha: true, tipo: true, monto: true, descripcion: true } }),
+    prisma.liquidacion.findMany({ where: { estado: "pagada", fechaPago: rango }, select: { total: true, gastoId: true } }),
+    prisma.mantenimiento.findMany({ where: { fecha: rango }, select: { costo: true, gastoId: true } }),
+    listarCuentas(hoy),
+  ]);
+
+  const facturado = facturadoMes(emitidas);
+  const cobrado = { total: r2(pagos.reduce((s, p) => s + p.monto, 0)), cantidad: pagos.length };
+  const gastosTotal = r2(gastos.reduce((s, g) => s + g.monto, 0));
+  const margen = calcularMargen({ facturadoNeto: facturado.neto, gastos: gastosTotal, liquidaciones, mantenimientos });
+  const deudores = cuentas.filas.filter((f) => f.saldo > 0.01);
+
+  const movimientos: MovimientoPlata[] = [
+    ...armarLibroIva(emitidas).filas.map((f) => ({
+      fecha: f.fecha,
+      concepto: f.notaCredito ? ("Nota de crédito" as const) : ("Factura" as const),
+      comprobante: `${f.tipo} ${comprobanteLabel(f.puntoVenta, f.numero)}`,
+      detalle: f.razonSocial,
+      importe: f.total,
+    })),
+    ...pagos.map((p) => ({
+      fecha: p.fecha,
+      concepto: "Cobro" as const,
+      comprobante: [TIPOS_COBRO[p.tipo] ?? p.tipo, p.nroCheque].filter(Boolean).join(" "),
+      detalle: (p.cliente ? clienteLabel(p.cliente) : p.emisorNombre) ?? "",
+      importe: p.monto,
+    })),
+    ...gastos.map((g) => ({ fecha: g.fecha, concepto: "Gasto" as const, comprobante: TIPOS_GASTO[g.tipo] ?? g.tipo, detalle: g.descripcion, importe: -g.monto })),
+  ];
+
+  return {
+    facturado,
+    cobrado,
+    gastos: { total: gastosTotal, cantidad: gastos.length },
+    porCobrar: { total: r2(cuentas.totales.saldo), clientes: deudores.length },
+    margen,
+    movimientos,
+  };
+}
+
+export type ResumenPlata = Awaited<ReturnType<typeof resumenPlata>>;
 
 export type ResumenMensual = Awaited<ReturnType<typeof resumenMensual>>;
 

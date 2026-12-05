@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { use, useState, useEffect, useMemo } from "react";
 import { TIPOS_GASTO } from "@/lib/constants";
 import { useKeyboardList } from "@/lib/hooks/useKeyboardList";
 import { useAdminKeyboardContext } from "@/lib/hooks/useAdminKeyboard";
@@ -12,11 +12,15 @@ import { actionClass } from "@/components/ui/action";
 import { EmptyState, LoadingState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
 import { Pill } from "@/components/ui/pill";
+import { FiltroChips } from "@/components/admin/filtro-chips";
+import { AccionPrincipal } from "@/components/admin/accion-principal";
+import GastoTicket from "@/components/admin/gasto-ticket";
 import { etiquetaVinculoGasto, motivoBloqueoGasto, type VinculosGasto } from "@/lib/gastos";
 
 type Gasto = VinculosGasto & {
   id: string; fecha: string; descripcion: string; monto: number; tipo: string;
   nroComprobante: string | null;
+  comprobanteUrl?: string | null;
   vehiculo: { patente: string } | null;
   viaje: { origen: string; destino: string; cliente: string } | null;
   empleado: { id: string; nombre: string; apellido: string | null } | null;
@@ -27,7 +31,9 @@ type Empleado = { id: string; nombre: string; apellido: string | null; activo: b
 
 const nombreEmp = (e: { nombre: string; apellido: string | null }) => [e.nombre, e.apellido].filter(Boolean).join(" ");
 
-export default function GastosPage() {
+export default function GastosPage({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
+  const tipoParam = use(searchParams).tipo ?? "";
+  const tipo = tipoParam in TIPOS_GASTO ? tipoParam : "";
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
@@ -92,9 +98,21 @@ export default function GastosPage() {
     setGastos((prev) => prev.filter((g) => g.id !== id));
   }
 
+  const visibles = useMemo(() => (tipo ? gastos.filter((g) => g.tipo === tipo) : gastos), [gastos, tipo]);
+  const chipsTipo = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const g of gastos) n.set(g.tipo, (n.get(g.tipo) ?? 0) + 1);
+    return [
+      { value: "", label: "Todos", count: gastos.length },
+      ...Object.entries(TIPOS_GASTO)
+        .filter(([v]) => n.has(v) || v === tipo)
+        .map(([v, l]) => ({ value: v, label: l, count: n.get(v) ?? 0 })),
+    ];
+  }, [gastos, tipo]);
+
   const listItems = useMemo(
-    () => gastos.map((g) => ({ id: g.id, href: motivoBloqueoGasto(g) ? "/admin/gastos" : `/admin/gastos/${g.id}/editar` })),
-    [gastos]
+    () => visibles.map((g) => ({ id: g.id, href: motivoBloqueoGasto(g) ? "/admin/gastos" : `/admin/gastos/${g.id}/editar` })),
+    [visibles]
   );
   useKeyboardList(listItems, "/admin/gastos");
   const { activeId } = useAdminKeyboardContext();
@@ -117,12 +135,15 @@ export default function GastosPage() {
             <span className="font-semibold text-navy-light">${totalMes.toLocaleString("es-AR")}</span>
           </>
         }
+        actions={<AccionPrincipal href="#nuevo-gasto" label="Gasto" />}
       />
 
+      <GastoTicket vehiculos={vehiculos} onGuardado={(g) => setGastos((prev) => [g as Gasto, ...prev])} />
+
       {/* Formulario */}
-      <Panel className="mb-6">
+      <Panel id="nuevo-gasto" className="mb-6 scroll-mt-20">
       <form onSubmit={handleAdd}>
-        <PanelHeader title="Registrar gasto" />
+        <PanelHeader title="Cargar a mano" />
         <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-3">
           <input
             type="text"
@@ -164,17 +185,30 @@ export default function GastosPage() {
       </form>
       </Panel>
 
+      {/* Filtro por tipo (en la URL: ?tipo=) */}
+      {!loading && gastos.length > 0 && (
+        <FiltroChips
+          ruta="/admin/gastos"
+          params={{}}
+          param="tipo"
+          label="Tipo de gasto"
+          activo={tipo}
+          chips={chipsTipo}
+          className="mb-4"
+        />
+      )}
+
       {/* Tabla */}
       {loading ? (
         <LoadingState />
-      ) : gastos.length === 0 ? (
-        <EmptyState icon={Wallet} title="Sin gastos registrados" description="Usá el formulario de arriba para cargar combustible, peajes, reparaciones y otros gastos." />
+      ) : visibles.length === 0 ? (
+        <EmptyState icon={Wallet} title={tipo ? `Sin gastos de ${TIPOS_GASTO[tipo].toLowerCase()}` : "Sin gastos registrados"} description="Usá el formulario de arriba para cargar combustible, peajes, reparaciones y otros gastos." />
       ) : (
         <TableShell>
             <table className={tableCls}>
               <TableHead headers={["Fecha", "Descripción", "Tipo", "Monto", "Vehículo", "Empleado", "Comprobante", "Vínculo", ""]} />
               <tbody className={tbodyCls}>
-                {gastos.map((g) => (
+                {visibles.map((g) => (
                   <tr key={g.id} className={rowCls(activeId === g.id)}>
                     <td className="px-4 py-3 text-xs text-acero whitespace-nowrap">
                       {new Date(g.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" })}
@@ -186,7 +220,15 @@ export default function GastosPage() {
                     </td>
                     <td className="px-4 py-3 text-xs text-acero font-mono">{g.vehiculo?.patente ?? "—"}</td>
                     <td className="px-4 py-3 text-xs text-acero">{g.empleado ? nombreEmp(g.empleado) : "—"}</td>
-                    <td className="px-4 py-3 text-xs text-acero">{g.nroComprobante ?? "—"}</td>
+                    <td className="px-4 py-3 text-xs text-acero whitespace-nowrap">
+                      {g.nroComprobante ?? (g.comprobanteUrl ? "" : "—")}
+                      {g.comprobanteUrl && (
+                        <a href={`/api/gastos/${g.id}/comprobante`} target="_blank" rel="noopener noreferrer"
+                          className={`${g.nroComprobante ? "ml-2 " : ""}font-medium text-navy-light hover:text-oro`}>
+                          Ver ticket
+                        </a>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       {etiquetaVinculoGasto(g) ? (
                         <Pill tone="info" title={motivoBloqueoGasto(g) ?? undefined}>{etiquetaVinculoGasto(g)}</Pill>

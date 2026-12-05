@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { AlarmClock, ChevronRight, ClipboardList, MapPin, MapPinOff, Mic, Package, Receipt, ShieldAlert, Truck, Wallet, Wrench } from "lucide-react";
+import { AlarmClock, ChevronRight, ClipboardList, MapPin, MapPinOff, MessageCircleQuestion, Mic, Package, Receipt, ShieldAlert, Truck, Wallet, Wrench } from "lucide-react";
 import { requireSession } from "@/lib/require-session";
 import { prisma } from "@/lib/prisma";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
 import { alertasMantenimiento } from "@/lib/mantenimiento";
 import { listarCuentas } from "@/lib/cuenta-corriente";
-import { viajesPorFacturar } from "@/lib/facturar";
-import { resumenSeguros } from "@/lib/seguros";
+import { resumenPorFacturar } from "@/lib/facturar";
+import { resumenSegurosCacheado } from "@/lib/seguros-cache";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
-import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
+import { NUEVO_VIAJE_HREF, PREGUNTAR_HREF } from "@/lib/admin-nav";
 import { PageContainer } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
 import ViajeAvanzar from "@/components/admin/viaje-avanzar";
@@ -62,13 +62,14 @@ async function getDatos() {
       take: 100,
     }),
     // Terminados (EIR recibido) sin factura emitida, ni directa ni por el puente FacturaViaje.
-    // Mismo criterio que /admin/facturar (lib/facturar.ts).
-    viajesPorFacturar(),
+    // Mismo criterio y mismo total (con IVA) que /admin/facturar (lib/facturar.ts), sin traer los viajes.
+    resumenPorFacturar(),
     prisma.viaje.count({ where: { estado: "PRESUPUESTO" } }),
     listarCuentas().catch(() => null),
     resumenVencimientos().catch(() => null),
     alertasMantenimiento().catch(() => []),
-    resumenSeguros().catch(() => null),
+    // Cacheado 10 min; las rutas de documentos/vehículos/empleados/seguros lo invalidan (tag "seguros").
+    resumenSegurosCacheado().catch(() => null),
   ]);
   return { viajes, porFacturar, presupuestos, cuentas, vtos, mant, seguros, ahora: Date.now() };
 }
@@ -89,7 +90,7 @@ export default async function Inicio() {
     ? [...vtos.choferes, ...vtos.vehiculos, vtos.empresa].flatMap((g) => g.items).filter((i) => i.dias != null && i.dias <= 30)
     : [];
   const vtoVencidos = vtoItems.filter((i) => (i.dias ?? 0) < 0).length;
-  const montoPorFacturar = porFacturar.reduce((s, v) => s + (v.precio ?? 0), 0);
+  const montoPorFacturar = porFacturar.total;
 
   // Seguros: pólizas de vehículos vencidas + choferes sin AP vigente. Solo se muestra si hay algo.
   const segurosAlerta = seguros ? seguros.vencidos + seguros.choferesSinAP : 0;
@@ -107,9 +108,9 @@ export default async function Inicio() {
       href: "/admin/facturar",
       icon: Receipt,
       label: "Por facturar",
-      valor: porFacturar.length,
-      detalle: porFacturar.length ? (montoPorFacturar ? pesos(montoPorFacturar) : "viajes terminados") : "Nada pendiente",
-      alerta: porFacturar.length > 0,
+      valor: porFacturar.cantidad,
+      detalle: porFacturar.cantidad ? (montoPorFacturar ? pesos(montoPorFacturar) : "viajes terminados") : "Nada pendiente",
+      alerta: porFacturar.cantidad > 0,
     },
     {
       href: "/admin/cuenta-corriente",
@@ -153,6 +154,12 @@ export default async function Inicio() {
           <span className="mt-1 block text-sm text-white/65">Decilo como en WhatsApp: «3 fletes a Córdoba, 1.400.000 cada uno»</span>
         </span>
         <ChevronRight className="size-6 shrink-0 text-oro" aria-hidden />
+      </Link>
+      <Link
+        href={PREGUNTAR_HREF}
+        className="-mt-3 inline-flex items-center gap-1.5 rounded-full border border-navy/12 bg-white px-3 py-1.5 text-sm font-medium text-navy-light hover:border-oro hover:text-navy sm:-mt-5"
+      >
+        <MessageCircleQuestion className="size-4 text-oro-dark" aria-hidden /> Preguntar
       </Link>
 
       {/* 2. En curso */}

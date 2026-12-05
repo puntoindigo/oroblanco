@@ -8,6 +8,7 @@ import { crearPesadaDesdeOCR, ocrPesada } from "@/lib/pesada";
 import { leerDocumento, nombreDocumento, textoBusqueda, TIPOS_DERIVADOS, TIPOS_VEHICULO_DOC, vincularLectura } from "@/lib/documento-ia";
 import { parseFechaDoc } from "@/lib/vencimientos";
 import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 export const maxDuration = 120;
 
@@ -113,6 +114,7 @@ export async function POST(req: NextRequest) {
     });
   });
   if (doc.tipo === "seguro_vehiculo") await sincronizarCiaSeguro(doc.vehiculoId);
+  invalidarSeguros();
 
   const { archivoUrl: _u, ...publico } = doc;
   void _u;

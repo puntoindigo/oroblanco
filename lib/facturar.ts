@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
 import { visionIA } from "./eir";
 import { IA_SITE_ID } from "./ia";
 import { soloDigitosCuit } from "./comprobantes-arca";
-import { conflictoFacturar, estadoViajesFacturados, type ViajeFacturable } from "./facturar-calculo";
+import { conflictoFacturar, estadoViajesFacturados, totalPorFacturar, type ViajeFacturable } from "./facturar-calculo";
 import { parsearLecturaFactura, PROMPT_FACTURA, type BorradorFactura, type LecturaFactura } from "./facturar-arca";
 
 /**
@@ -15,20 +15,25 @@ import { parsearLecturaFactura, PROMPT_FACTURA, type BorradorFactura, type Lectu
  * - Con `incluirOtros`: también PENDIENTE / EN_CURSO / EN_TPR con fecha ya pasada (fletes sin EIR que nadie
  *   cerró) y FACTURADO sin factura cargada (marcados a mano, falta adjuntar el comprobante).
  * Nunca PRESUPUESTO, CANCELADO ni COBRADO.
+ * El `where` se exporta para contar sin traer los viajes (inicio).
  */
-export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()): Promise<ViajeFacturable[]> {
-  const sinFactura = {
+export function wherePorFacturar(incluirOtros = false, ahora = new Date()): Prisma.ViajeWhereInput {
+  const sinFactura: Prisma.ViajeWhereInput = {
     facturas: { none: { movimiento: "emitida" } },
     facturasViaje: { none: { factura: { movimiento: "emitida" } } },
   };
-  const otros = incluirOtros
+  const otros: Prisma.ViajeWhereInput[] = incluirOtros
     ? [
         { estado: { in: ["PENDIENTE", "EN_CURSO", "EN_TPR"] as EstadoViaje[] }, fecha: { lt: ahora } },
-        { estado: "FACTURADO" as EstadoViaje },
+        { estado: "FACTURADO" },
       ]
     : [];
+  return { AND: [sinFactura, { OR: [{ estado: "EIR_RECIBIDO" }, ...otros] }] };
+}
+
+export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()): Promise<ViajeFacturable[]> {
   const viajes = await prisma.viaje.findMany({
-    where: { AND: [sinFactura, { OR: [{ estado: "EIR_RECIBIDO" }, ...otros] }] },
+    where: wherePorFacturar(incluirOtros, ahora),
     select: {
       id: true, estado: true, fecha: true, createdAt: true, origen: true, destino: true, contenedorNum: true,
       precio: true, precioConIva: true, cliente: true, empresa: true, clienteId: true,
@@ -55,6 +60,15 @@ export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()
       condicionIva: c?.condicionIva ?? null,
     };
   });
+}
+
+/**
+ * Contador del inicio: cantidad y total (con IVA, igual que /admin/facturar) de los viajes por facturar,
+ * trayendo solo precio y precioConIva (sin el límite de 500 de la lista).
+ */
+export async function resumenPorFacturar(): Promise<{ cantidad: number; total: number }> {
+  const filas = await prisma.viaje.findMany({ where: wherePorFacturar(), select: { precio: true, precioConIva: true } });
+  return { cantidad: filas.length, total: totalPorFacturar(filas) };
 }
 
 /** Lee la factura (PDF o foto) con el gateway de IA. null si no se pudo. */

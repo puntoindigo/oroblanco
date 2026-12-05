@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { parseKm } from "@/lib/mantenimiento-calculo";
 import { ESTADOS_TPR } from "@/lib/constants";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 export async function GET() {
   const session = await getSession();
@@ -50,5 +51,6 @@ export async function POST(req: NextRequest) {
       telepaseAlta: fechaAlta,
     },
   });
+  invalidarSeguros();
   return NextResponse.json(v, { status: 201 });
 }

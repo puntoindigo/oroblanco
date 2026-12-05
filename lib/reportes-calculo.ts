@@ -329,3 +329,78 @@ export function csvViajes(viajes: ViajeExport[], estados: Record<string, string>
 export function nombreArchivo(base: string): string {
   return base.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "reporte";
 }
+
+// ── Plata: período (Hoy / Semana / Mes / Mes anterior / Año) y export ───────
+
+export type PeriodoPlata = "hoy" | "semana" | "mes" | "mes-anterior" | "anio";
+
+export const PERIODOS_PLATA: { id: PeriodoPlata; label: string }[] = [
+  { id: "hoy", label: "Hoy" },
+  { id: "semana", label: "Semana" },
+  { id: "mes", label: "Mes" },
+  { id: "mes-anterior", label: "Mes anterior" },
+  { id: "anio", label: "Año" },
+];
+
+/** ?periodo= válido → período; cualquier otra cosa → "mes" (el default). */
+export function parsePeriodo(v: unknown): PeriodoPlata {
+  return PERIODOS_PLATA.some((p) => p.id === v) ? (v as PeriodoPlata) : "mes";
+}
+
+/**
+ * Rango [gte, lt) del período en días calendario de hora argentina (UTC-3), para fechas guardadas como día 00:00 UTC.
+ * Semana = de lunes a domingo de la semana actual. Año = año calendario actual.
+ */
+export function rangoPeriodo(p: PeriodoPlata, ahora = new Date()): { gte: Date; lt: Date } {
+  const ar = new Date(ahora.getTime() - 3 * 3600_000);
+  const y = ar.getUTCFullYear();
+  const m = ar.getUTCMonth();
+  const d = ar.getUTCDate();
+  if (p === "hoy") return { gte: new Date(Date.UTC(y, m, d)), lt: new Date(Date.UTC(y, m, d + 1)) };
+  if (p === "semana") {
+    const lunes = d - ((ar.getUTCDay() + 6) % 7);
+    return { gte: new Date(Date.UTC(y, m, lunes)), lt: new Date(Date.UTC(y, m, lunes + 7)) };
+  }
+  if (p === "anio") return { gte: new Date(Date.UTC(y, 0, 1)), lt: new Date(Date.UTC(y + 1, 0, 1)) };
+  const mes = mesActual(ahora);
+  return rangoMes(p === "mes-anterior" ? mesAnterior(mes) : mes);
+}
+
+/** "hoy", "semana del 30/11", "diciembre 2026", "2026". */
+export function nombrePeriodo(p: PeriodoPlata, ahora = new Date()): string {
+  const r = rangoPeriodo(p, ahora);
+  if (p === "hoy") return `hoy ${fechaCsv(r.gte).slice(0, 5)}`;
+  if (p === "semana") return `semana del ${fechaCsv(r.gte).slice(0, 5)}`;
+  if (p === "anio") return String(r.gte.getUTCFullYear());
+  return nombreMes({ y: r.gte.getUTCFullYear(), m: r.gte.getUTCMonth() + 1, clave: "" });
+}
+
+export type MovimientoPlata = {
+  fecha: Date;
+  concepto: "Factura" | "Nota de crédito" | "Cobro" | "Gasto";
+  comprobante: string;
+  detalle: string;
+  /** Con signo: facturas y cobros suman, notas de crédito y gastos restan. */
+  importe: number;
+};
+
+export const ENCABEZADO_PLATA = ["Fecha", "Concepto", "Comprobante / tipo", "Detalle", "Importe"];
+
+/** CSV de Plata: movimientos del período (por fecha) y al final los totales de las tarjetas. */
+export function csvPlata(
+  movimientos: MovimientoPlata[],
+  totales: { facturado: number; cobrado: number; porCobrar: number; gastos: number; margen: number }
+): string {
+  const filas: Celda[][] = [...movimientos]
+    .sort((a, b) => a.fecha.getTime() - b.fecha.getTime())
+    .map((x) => [fechaCsv(x.fecha), x.concepto, x.comprobante, x.detalle, x.importe]);
+  filas.push(
+    [],
+    ["", "TOTAL", "", "Facturado (con IVA)", totales.facturado],
+    ["", "TOTAL", "", "Cobrado", totales.cobrado],
+    ["", "TOTAL", "", "Gastos", totales.gastos],
+    ["", "TOTAL", "", "Margen (facturado neto − egresos)", totales.margen],
+    ["", "HOY", "", "Por cobrar (saldo de clientes)", totales.porCobrar]
+  );
+  return armarCsv(ENCABEZADO_PLATA, filas);
+}

@@ -1,12 +1,11 @@
-// Listado por facturar (stream "facturar", /admin/facturar). Queda fixme mientras la ruta no exista.
+// Listado por facturar (stream "facturar", /admin/facturar).
 // Seed: viajes entregados sin factura de FC LOGISTICA (3 a Córdoba desde Santa Fe), AGROPAMPA y
 // CEREALERA; los FACTURADO/COBRADO/CANCELADO/PRESUPUESTO no deben aparecer.
-import { cargar, expect, fixmeSiNoExiste, test } from "./fixtures";
+import { cargar, expect, test } from "./fixtures";
 
 const RUTA = "/admin/facturar";
 
 test("lista los viajes sin factura del seed y copia el pedido para la contadora", async ({ page, context, erroresConsola, browserName }) => {
-  await fixmeSiNoExiste(page, RUTA);
   await cargar(page, RUTA);
 
   await expect(page.getByText(/FC LOG[IÍ]STICA|Fc Log[ií]stica/i).first()).toBeVisible();

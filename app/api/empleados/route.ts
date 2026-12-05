@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { datosCobro } from "@/lib/cuenta-bancaria";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 export async function GET() {
   const session = await getSession();
@@ -40,5 +41,6 @@ export async function POST(req: NextRequest) {
       ...cobro.data,
     },
   });
+  invalidarSeguros();
   return NextResponse.json(emp, { status: 201 });
 }

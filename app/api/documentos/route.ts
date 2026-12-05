@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { parseFechaDoc, TIPOS_DOCUMENTO } from "@/lib/vencimientos";
 import { sincronizarCiaSeguro } from "@/lib/documento-vehiculo";
 import { blobConfigurado, subirArchivoBlob, tipoPorMagicBytes } from "@/lib/eir";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 const MAX_ARCHIVO_DOC = 4 * 1024 * 1024; // límite de body de Vercel Functions es 4.5 MB
 const ID_RE = /^[a-z0-9]{10,40}$/i;
@@ -119,5 +120,6 @@ export async function POST(req: NextRequest) {
   if (doc.tipo === "seguro_vehiculo") await sincronizarCiaSeguro(doc.vehiculoId);
   const { archivoUrl: _blob, ...publico } = doc;
   void _blob;
+  invalidarSeguros();
   return NextResponse.json({ ...publico, tieneArchivo: !!archivoUrl }, { status: 201 });
 }

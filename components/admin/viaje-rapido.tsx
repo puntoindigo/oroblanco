@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, LoaderCircle, MessageCircle, Mic, Minus, Plus, Sparkles, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useDictado } from "@/lib/hooks/useDictado";
 import { TIPOS_CARGA, TIPOS_CONTENEDOR } from "@/lib/constants";
 import {
   camposFaltantes,
@@ -12,7 +13,8 @@ import {
   PROVINCIAS_VALIDAS,
   type Borrador,
 } from "@/lib/viaje-rapido";
-import ClienteCombobox from "@/components/admin/cliente-combobox";
+import { ClienteSelectorRapido, CrearClientePorCuit, nombreDeCliente, type ClienteMin } from "@/components/admin/viaje-rapido-cliente";
+import { digitosCuit } from "@/lib/cuit";
 import { Panel } from "@/components/ui/panel";
 import { ActionButton, ActionLink } from "@/components/ui/action";
 import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/form";
@@ -22,28 +24,6 @@ type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string;
 type BorradorUI = Borrador & { _k: number; vehiculoAuto?: boolean };
 type Creado = { id: string; cliente: string; destino: string; fecha: string | null; linkChofer: string | null };
 type Campo = "cliente" | "origen" | "destino" | "fecha" | "precio" | "chofer" | "vehiculo" | "carga";
-
-// ─── Web Speech API (no está en todos los navegadores ni en los tipos de TS) ──
-
-type ResultadoVoz = { isFinal: boolean; 0: { transcript: string } };
-type Reconocedor = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ResultadoVoz> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type CtorReconocedor = new () => Reconocedor;
-
-function ctorVoz(): CtorReconocedor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: CtorReconocedor; webkitSpeechRecognition?: CtorReconocedor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-const sinSuscripcion = () => () => {};
 
 // ─── Formatos ────────────────────────────────────────────────────────────────
 
@@ -69,8 +49,6 @@ let siguienteK = 1;
 export default function ViajeRapido({ empleados, vehiculos }: { empleados: EmpleadoOpt[]; vehiculos: VehiculoOpt[] }) {
   const [fase, setFase] = useState<"entrada" | "confirmar" | "listo">("entrada");
   const [texto, setTexto] = useState("");
-  const [parcial, setParcial] = useState("");
-  const [escuchando, setEscuchando] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [creando, setCreando] = useState(false);
   const [error, setError] = useState("");
@@ -79,10 +57,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   const [borradores, setBorradores] = useState<BorradorUI[]>([]);
   const [abierto, setAbierto] = useState<{ k: number; campo: Campo } | null>(null);
   const [creados, setCreados] = useState<Creado[]>([]);
-  const reconocedor = useRef<Reconocedor | null>(null);
-  const dictado = useRef("");
-
-  const soportaVoz = useSyncExternalStore(sinSuscripcion, () => !!ctorVoz(), () => false);
+  const { soportaVoz, escuchando, parcial, alternar } = useDictado();
 
   async function interpretar(t: string) {
     const limpio = t.trim();
@@ -117,42 +92,16 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   }
 
   function dictar() {
-    if (escuchando) {
-      reconocedor.current?.stop();
-      return;
-    }
-    const Ctor = ctorVoz();
-    if (!Ctor) return;
-    const r = new Ctor();
-    r.lang = "es-AR";
-    r.interimResults = true;
-    r.continuous = false;
-    dictado.current = texto.trim();
-    r.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) dictado.current = `${dictado.current} ${res[0].transcript}`.trim();
-        else interim += res[0].transcript;
-      }
-      setTexto(dictado.current);
-      setParcial(interim);
-    };
-    r.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") setError("Sin permiso para usar el micrófono.");
-      else if (e.error !== "no-speech" && e.error !== "aborted") setError("No se pudo escuchar. Probá de nuevo o escribilo.");
-    };
-    r.onend = () => {
-      setEscuchando(false);
-      setParcial("");
-      reconocedor.current = null;
+    if (!escuchando) setError("");
+    alternar({
+      base: texto,
+      onTexto: setTexto,
+      onError: setError,
       // Al terminar de hablar, interpreta solo: un toque menos.
-      if (dictado.current) void interpretar(dictado.current);
-    };
-    reconocedor.current = r;
-    setError("");
-    setEscuchando(true);
-    r.start();
+      onFin: (t) => {
+        if (t) void interpretar(t);
+      },
+    });
   }
 
   function actualizar(k: number, patch: Partial<BorradorUI>) {
@@ -163,6 +112,13 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
     // Si cambió la ruta o la carga y el precio no lo dijo el usuario, re-sugerir tarifa.
     const tocaRuta = ["origen", "destino", "origenLocalidad", "destinoLocalidad", "tipoContenedor", "tipoCarga", "fecha"].some((c) => c in patch);
     if (tocaRuta && b.precioFuente !== "texto" && b.origen && b.destino) void sugerirTarifa(b);
+  }
+
+  /** Cliente recién creado (o encontrado) por CUIT: se asigna a todos los borradores con ese CUIT sin cliente. */
+  function asignarClientePorCuit(cuit: string, c: ClienteMin) {
+    setBorradores((prev) =>
+      prev.map((x) => (x.clienteId || digitosCuit(x.cuit) !== cuit ? x : { ...x, ...patchCliente(x, c) }))
+    );
   }
 
   async function sugerirTarifa(b: BorradorUI) {
@@ -357,6 +313,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
           abierto={abierto?.k === b._k ? abierto.campo : null}
           onAbrir={(campo) => setAbierto(abierto?.k === b._k && abierto.campo === campo ? null : { k: b._k, campo })}
           onCambiar={(patch) => actualizar(b._k, patch)}
+          onClienteCreado={(cuit, c) => asignarClientePorCuit(cuit, c)}
           onQuitar={borradores.length > 1 ? () => setBorradores((p) => p.filter((x) => x._k !== b._k)) : undefined}
         />
       ))}
@@ -379,6 +336,16 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   );
 }
 
+/** Asigna un cliente al borrador y saca el aviso de "CUIT no está en clientes". */
+function patchCliente(b: Borrador, c: ClienteMin): Partial<BorradorUI> {
+  return {
+    clienteId: c.id,
+    cliente: nombreDeCliente(c),
+    cuit: c.cuit ? digitosCuit(c.cuit) : b.cuit,
+    avisos: b.avisos.filter((a) => !/^El CUIT .* no está en clientes$/.test(a) && !a.startsWith("Cliente ambiguo")),
+  };
+}
+
 // ─── Tarjeta de un borrador ──────────────────────────────────────────────────
 
 function TarjetaBorrador({
@@ -389,6 +356,7 @@ function TarjetaBorrador({
   onAbrir,
   onCambiar,
   onQuitar,
+  onClienteCreado,
 }: {
   b: BorradorUI;
   empleados: EmpleadoOpt[];
@@ -397,6 +365,7 @@ function TarjetaBorrador({
   onAbrir: (c: Campo) => void;
   onCambiar: (patch: Partial<BorradorUI>) => void;
   onQuitar?: () => void;
+  onClienteCreado: (cuit: string, c: ClienteMin) => void;
 }) {
   const faltan = camposFaltantes(b);
   const chofer = empleados.find((e) => e.id === b.empleadoId);
@@ -483,6 +452,15 @@ function TarjetaBorrador({
         ))}
       </div>
 
+      {b.cuit && !b.clienteId && abierto !== "cliente" && (
+        <CrearClientePorCuit
+          key={b.cuit}
+          cuit={b.cuit}
+          nombreMensaje={b.cliente}
+          onCreado={(c) => onClienteCreado(digitosCuit(b.cuit), c)}
+        />
+      )}
+
       {abierto && (
         <div className="mt-3 rounded-lg border border-navy/8 bg-blanco p-3">
           <Editor key={abierto} campo={abierto} b={b} empleados={empleados} vehiculos={vehiculos} onCambiar={onCambiar} />
@@ -519,10 +497,12 @@ function Editor({
     case "cliente":
       return (
         <Field label="Cliente" hint={b.cliente && !b.clienteId ? `Se guarda como «${b.cliente}» sin ficha. Elegilo o crealo para vincularlo.` : undefined}>
-          <ClienteCombobox
+          <ClienteSelectorRapido
             value={b.clienteId}
             clienteNombre={b.cliente ?? undefined}
-            onChange={(id, c) => onCambiar({ clienteId: id, cliente: c ? c.empresa?.trim() || c.nombre : null })}
+            cuitSugerido={b.cuit}
+            nombreSugerido={b.cliente}
+            onChange={(c) => onCambiar(c ? patchCliente(b, c) : { clienteId: null, cliente: null })}
           />
         </Field>
       );

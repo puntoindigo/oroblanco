@@ -47,11 +47,11 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteData }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       router.push("/admin/clientes");
       router.refresh();
-    } catch {
-      setError("Error al guardar. Revisá los datos.");
+    } catch (e) {
+      setError((e instanceof Error && e.message) || "Error al guardar. Revisá los datos.");
       setLoading(false);
     }
   }

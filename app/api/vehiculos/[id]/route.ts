@@ -6,6 +6,7 @@ import { ESTADOS_TPR } from "@/lib/constants";
 import { logBorrado } from "@/lib/auditoria";
 import { borrarArchivoBlob } from "@/lib/eir";
 import { parseFechaDoc } from "@/lib/vencimientos";
+import { invalidarSeguros } from "@/lib/seguros-cache";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -51,6 +52,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   try {
     const updated = await prisma.vehiculo.update({ where: { id }, data });
+    invalidarSeguros();
     return NextResponse.json(updated);
   } catch (e) {
     const code = (e as { code?: string }).code;
@@ -113,5 +115,6 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   for (const url of new Set(archivos)) {
     if (!(await prisma.documento.count({ where: { archivoUrl: url } }))) await borrarArchivoBlob(url, "documentos");
   }
+  invalidarSeguros();
   return NextResponse.json({ ok: true });
 }
