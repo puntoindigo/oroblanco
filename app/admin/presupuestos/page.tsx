@@ -39,7 +39,7 @@ export default async function PresupuestosPage() {
   const desde = inicioMesAR();
   const [abiertos, delMes, tarifas] = await Promise.all([
     prisma.viaje.findMany({
-      where: { estado: "PRESUPUESTO" },
+      where: { estado: "PRESUPUESTO", archivado: false },
       orderBy: { createdAt: "desc" },
       select: {
         id: true, createdAt: true, cliente: true, empresa: true, clienteTel: true, clienteEmail: true,

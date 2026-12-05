@@ -162,6 +162,11 @@ model Viaje {
   // Liquidación de chofer que incluyó este viaje (un viaje no puede estar en dos).
   liquidacionId  String?
   liquidacion    Liquidacion?      @relation(fields: [liquidacionId], references: [id], onDelete: SetNull)
+  // Archivo: viajes que no son operación real (p. ej. los "Sin registrar → Sin registrar" que se crearon
+  // solos por cada factura en deploys viejos). No aparecen en listados, inicio, tablero, por facturar,
+  // liquidaciones, consulta ni celular/chofer; sus facturas siguen contando en Plata. Ver lib/viajes-archivo.ts.
+  archivado      Boolean           @default(false)
+  archivadoMotivo String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 

@@ -130,7 +130,7 @@ export default function OperacionesRentabilidad({ datos, periodo }: { datos: Ren
         {PERIODOS.map((p) => (
           <Link
             key={p.value}
-            href={`/admin/operaciones?tab=rentabilidad&periodo=${p.value}`}
+            href={`/admin/reportes/rentabilidad?periodo=${p.value}`}
             aria-current={p.value === periodo ? "page" : undefined}
             className={cn(
               "shrink-0 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",

@@ -1,5 +1,5 @@
 import { FileBarChart } from "lucide-react";
-import { requireSession } from "@/lib/require-session";
+import { requirePlata } from "@/lib/permisos";
 import { nombrePeriodo, parsePeriodo } from "@/lib/reportes-calculo";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** Plata: cuánto se facturó, cobró, falta cobrar y se gastó en el período (?periodo=, por defecto el mes). */
 export default async function PlataPage({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
-  await requireSession();
+  await requirePlata();
   const periodo = parsePeriodo((await searchParams).periodo);
 
   return (

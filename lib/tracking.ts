@@ -35,10 +35,10 @@ export async function viajePorToken(token: string | null) {
     where: { trackingToken: token },
     select: {
       id: true, numero: true, estado: true, origen: true, destino: true, contenedorNum: true, ubicacionAt: true,
-      fecha: true, createdAt: true,
+      fecha: true, createdAt: true, archivado: true,
     },
   });
-  if (!viaje) return null;
+  if (!viaje || viaje.archivado) return null;
   // Un presupuesto todavía no es un viaje: su link no sirve hasta que se confirma.
   if (viaje.estado === "PRESUPUESTO") return null;
   if ((ESTADOS_TRACKING_CERRADO as readonly string[]).includes(viaje.estado)) return null;

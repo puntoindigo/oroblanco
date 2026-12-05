@@ -15,13 +15,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { fechaAR } from "@/lib/imagen-cliente";
 import { requireSession } from "@/lib/require-session";
 import { formatNumeroViaje } from "@/lib/viaje-numero";
+import { puedeVerPlata } from "@/lib/permisos";
+import { ArchivarViaje, BandaArchivado } from "@/components/admin/viaje-archivo";
 
 export default async function EditarViajePage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireSession();
+  const session = await requireSession();
+  // Precio y facturación del viaje: dato operativo, pero solo con acceso a Plata (lib/permisos.ts).
+  const verPlata = puedeVerPlata(session);
   const { id } = await params;
   const [viaje, vehiculos, facturasVinculadas, facturasDisponibles, eirs, pesadas] = await Promise.all([
     prisma.viaje.findUnique({ where: { id }, include: { clienteRel: { select: { nombre: true, empresa: true } } } }),
@@ -62,7 +66,7 @@ export default async function EditarViajePage({
     { id: "eirs", label: "EIRs", n: eirs.length },
     { id: "pesadas", label: "Pesadas", n: pesadas.length },
     { id: "gps", label: "GPS" },
-    { id: "facturacion", label: "Facturación", n: facturasVinculadas.length },
+    ...(verPlata ? [{ id: "facturacion", label: "Facturación", n: facturasVinculadas.length }] : []),
   ];
 
   return (
@@ -77,7 +81,18 @@ export default async function EditarViajePage({
             {viaje.contenedorNum && <span className="font-mono text-xs">{viaje.contenedorNum}</span>}
           </span>
         }
+        actions={viaje.archivado ? undefined : <ArchivarViaje id={viaje.id} />}
       />
+
+      {viaje.archivado && (
+        <BandaArchivado
+          id={viaje.id}
+          motivo={viaje.archivadoMotivo}
+          origen={viaje.origen}
+          destino={viaje.destino}
+          fecha={viaje.fecha}
+        />
+      )}
 
       {/* Navegación por anclas: fija bajo el header móvil, scroll horizontal si no entra. */}
       <nav
@@ -105,7 +120,13 @@ export default async function EditarViajePage({
         {/* Datos del viaje (incluye facturas vinculadas) */}
         <section id="datos" className="scroll-mt-32 md:scroll-mt-16">
           <SeccionTitulo icon={Route} titulo="Datos del viaje" />
-          <ViajeForm viaje={viaje} vehiculos={vehiculos} facturasVinculadas={facturasVinculadas} facturasDisponibles={facturasDisponibles} />
+          <ViajeForm
+            viaje={viaje}
+            vehiculos={vehiculos}
+            facturasVinculadas={facturasVinculadas}
+            facturasDisponibles={facturasDisponibles}
+            verPrecios={verPlata}
+          />
         </section>
 
         {/* EIRs del viaje */}
@@ -194,7 +215,8 @@ export default async function EditarViajePage({
           </Panel>
         </section>
 
-        {/* Facturación electrónica */}
+        {/* Facturación electrónica (Plata) */}
+        {verPlata && (
         <section id="facturacion" className="scroll-mt-32 md:scroll-mt-16">
           <SeccionTitulo
             icon={Receipt}
@@ -205,6 +227,7 @@ export default async function EditarViajePage({
             <FacturarViaje viajeId={viaje.id} />
           </div>
         </section>
+        )}
       </div>
     </PageContainer>
   );

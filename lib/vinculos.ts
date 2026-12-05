@@ -69,7 +69,7 @@ export async function vincularEmpleado(nombre: string | null | undefined): Promi
 export async function viajeActivoPorContenedor(contenedorNum: string | null | undefined): Promise<string | null> {
   if (!contenedorNum) return null;
   const viajes = await prisma.viaje.findMany({
-    where: { contenedorNum, estado: { notIn: [...ESTADOS_TRACKING_CERRADO] } },
+    where: { contenedorNum, archivado: false, estado: { notIn: [...ESTADOS_TRACKING_CERRADO] } },
     select: { id: true },
     take: 2,
   });
@@ -87,6 +87,7 @@ export async function viajeActivoPorPatente(patente: string | null | undefined, 
   const viajes = await prisma.viaje.findMany({
     where: {
       vehiculoId,
+      archivado: false,
       estado: { notIn: [...ESTADOS_TRACKING_CERRADO] },
       OR: [
         { fecha: { gte: new Date(fecha.getTime() - 2 * dia), lte: new Date(fecha.getTime() + 2 * dia) } },

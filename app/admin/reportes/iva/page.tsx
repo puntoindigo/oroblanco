@@ -1,5 +1,5 @@
 import { Download } from "lucide-react";
-import { requireSession } from "@/lib/require-session";
+import { requirePlata } from "@/lib/permisos";
 import { librosIva } from "@/lib/reportes";
 import { fechaCsv, mesActual, nombreMes, parseMes, type FilaIva, type LibroIva, type TotalesIva } from "@/lib/reportes-calculo";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
@@ -77,7 +77,7 @@ function Libro({ titulo, libro, mes, datos }: { titulo: string; libro: LibroIva;
 }
 
 export default async function LibroIvaPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  await requireSession();
+  await requirePlata();
   const sp = await searchParams;
   const mes = parseMes(sp.mes) ?? mesActual();
   const { ventas, compras, posicion } = await librosIva(mes);

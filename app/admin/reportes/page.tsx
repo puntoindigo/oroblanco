@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { BookOpenCheck, Download, FileBarChart } from "lucide-react";
-import { requireSession } from "@/lib/require-session";
+import { BookOpenCheck, Download, FileBarChart, TrendingUp } from "lucide-react";
+import { requirePlata } from "@/lib/permisos";
 import { mesActual, nombreMes, parseMes } from "@/lib/reportes-calculo";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
@@ -10,7 +10,7 @@ import ReportesMes from "@/components/admin/reportes-mes";
 export const dynamic = "force-dynamic";
 
 export default async function ReportesPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  await requireSession();
+  await requirePlata();
   const sp = await searchParams;
   const mes = parseMes(sp.mes) ?? mesActual();
 
@@ -26,6 +26,12 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
       icon: FileBarChart,
       titulo: "Resumen mensual de gestión",
       texto: "Viajes, facturado, cobrado, gastos, liquidaciones, mantenimiento, margen, deuda de clientes y top clientes. Imprimible en A4.",
+    },
+    {
+      href: "/admin/reportes/rentabilidad",
+      icon: TrendingUp,
+      titulo: "Rentabilidad",
+      texto: "Ingresos, gastos y margen por viaje, vehículo y cliente (este mes, 3 meses o el año).",
     },
   ];
 

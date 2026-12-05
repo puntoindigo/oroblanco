@@ -461,6 +461,24 @@ export function armarRespuesta(d: Datos): Respuesta {
 }
 
 /** Respuesta cuando no se entendió la pregunta. */
+// ── Permisos: herramientas de montos (sección Plata, lib/permisos.ts) ───────
+
+/** Herramientas que devuelven montos: sin acceso a Plata responden "sin acceso". */
+export const HERRAMIENTAS_PLATA: readonly Herramienta[] = ["facturado", "cobrado", "gastos", "ganancia", "deudores", "por_facturar"];
+
+export const esHerramientaPlata = (h: Herramienta) => HERRAMIENTAS_PLATA.includes(h);
+
+export function respuestaSinAccesoPlata(herramienta: Herramienta): Respuesta {
+  return {
+    herramienta,
+    titulo: "Sin acceso",
+    texto: "Tu cuenta no tiene acceso a los montos (sección Plata).",
+    lineas: [],
+    href: "/admin",
+    hrefLabel: "Ir al inicio",
+  };
+}
+
 export const NO_ENTENDI = "No entendí la pregunta. Probá con alguna de estas:";
 
 /** Estados que cuentan como viaje hecho o en marcha (sin presupuestos ni cancelados). */

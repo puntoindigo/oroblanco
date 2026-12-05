@@ -208,6 +208,7 @@ export async function tarjetasTablero(incluirExtra: boolean, ahora = new Date())
 
   const viajes = await prisma.viaje.findMany({
     where: {
+      archivado: false, // los archivados no van al tablero (lib/viajes-archivo.ts)
       estado: { in: estados },
       // COBRADO y CANCELADO crecen sin fin: solo los del último año.
       OR: [

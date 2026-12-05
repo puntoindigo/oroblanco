@@ -773,7 +773,8 @@ async function ejecutar(db) {
     for (const id of f.viajeIds) {
       const ph = await placeholder(id);
       if (ph && faltan > 0) {
-        if (APLICAR) await db.viaje.update({ where: { id }, data: datosViaje });
+        // Si el placeholder estaba archivado (scripts/archivar-placeholders.mjs), al completarlo vuelve a ser un viaje.
+        if (APLICAR) await db.viaje.update({ where: { id }, data: { ...datosViaje, archivado: false, archivadoMotivo: null } });
         cambios.placeholdersCompletar++;
         info.detalle.push(`~ viaje placeholder de ${nombre} → ${v.origen} → ${v.destino}, ${pesos(precio)} + IVA`);
         faltan--;

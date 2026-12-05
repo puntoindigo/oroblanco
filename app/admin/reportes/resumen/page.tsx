@@ -1,4 +1,4 @@
-import { requireSession } from "@/lib/require-session";
+import { requirePlata } from "@/lib/permisos";
 import { resumenMensual } from "@/lib/reportes";
 import { fechaCsv, mesActual, nombreMes, parseMes } from "@/lib/reportes-calculo";
 import { ESTADO_VIAJE_LABELS, TIPOS_GASTO } from "@/lib/constants";
@@ -51,7 +51,7 @@ function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?
 const Vacio = ({ texto }: { texto: string }) => <p className="text-sm text-acero">{texto}</p>;
 
 export default async function ResumenMensualPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  await requireSession();
+  await requirePlata();
   const sp = await searchParams;
   const mes = parseMes(sp.mes) ?? mesActual();
   const hoy = new Date();

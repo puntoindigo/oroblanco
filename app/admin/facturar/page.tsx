@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Receipt } from "lucide-react";
-import { requireSession } from "@/lib/require-session";
+import { requirePlata } from "@/lib/permisos";
 import { prisma } from "@/lib/prisma";
 import { viajesPorFacturar } from "@/lib/facturar";
 import { agruparPorCliente, sumar } from "@/lib/facturar-calculo";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  * emite la contadora): desde acá se le pide (texto para WhatsApp o planilla) y se adjunta el PDF emitido.
  */
 export default async function FacturarPage({ searchParams }: { searchParams: Promise<{ todos?: string }> }) {
-  await requireSession();
+  await requirePlata();
   const sp = await searchParams;
   const todos = sp.todos === "1";
   const [viajes, recientes] = await Promise.all([

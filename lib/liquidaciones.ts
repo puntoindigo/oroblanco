@@ -55,6 +55,7 @@ export async function viajesDisponibles(empleadoId: string, desde: Date, hasta: 
     where: {
       empleadoId,
       liquidacionId: null,
+      archivado: false, // los archivados no se liquidan (lib/viajes-archivo.ts)
       estado: { in: [...ESTADOS_LIQUIDABLES] },
       ...filtroPeriodo(desde, hasta),
     },
