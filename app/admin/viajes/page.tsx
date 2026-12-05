@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { Download, Plus } from "lucide-react";
+import { Download, Mic, Plus } from "lucide-react";
+import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import ViajesTable from "@/components/admin/viajes-table";
@@ -34,11 +35,14 @@ export default async function ViajesPage() {
         }
         actions={
           <>
-            <ActionLink href="/api/viajes/export" variant="secondary" prefetch={false}>
+            <ActionLink href="/api/viajes/export" variant="secondary" prefetch={false} className="hidden sm:inline-flex">
               <Download aria-hidden /> Exportar CSV
             </ActionLink>
-            <ActionLink href="/admin/viajes/nuevo">
-              <Plus aria-hidden /> Nuevo viaje
+            <ActionLink href="/admin/viajes/nuevo" variant="secondary" size="md">
+              <Plus aria-hidden /> Cargar a mano
+            </ActionLink>
+            <ActionLink href={NUEVO_VIAJE_HREF} size="md">
+              <Mic aria-hidden /> Nuevo viaje
             </ActionLink>
           </>
         }

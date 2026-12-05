@@ -149,7 +149,41 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
           action={<ActionLink href="/admin/viajes/nuevo">Registrar viaje</ActionLink>}
         />
       ) : (
-        <TableShell footer={`${filtered.length} viaje${filtered.length !== 1 ? "s" : ""}`}>
+        <>
+        {/* Celular: tarjetas (tocar abre el viaje). */}
+        <ul className="space-y-2.5 md:hidden">
+          {filtered.map((v) => (
+            <li key={v.id}>
+              <Link
+                href={`/admin/viajes/${v.id}`}
+                className={cn("card-ob block p-4 active:bg-fondo", activeId === v.id && "ring-2 ring-oro")}
+              >
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-base font-bold text-navy">{v.empresa?.trim() || v.cliente}</div>
+                    <div className="truncate text-[0.95rem] text-navy-light">
+                      {v.origen} → {v.destino}
+                    </div>
+                  </div>
+                  <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold", ESTADO_VIAJE_COLORS[v.estado] ?? "bg-gray-100 text-gray-700")}>
+                    {ESTADO_VIAJE_LABELS[v.estado] ?? v.estado}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center gap-3 text-sm text-acero">
+                  <span>{v.fecha ? new Date(v.fecha).toLocaleDateString("es-AR", { timeZone: "UTC" }) : "Sin fecha"}</span>
+                  {v.vehiculo?.patente && <span className="font-mono">{v.vehiculo.patente}</span>}
+                  {v.precio != null && (
+                    <span className="ml-auto font-semibold text-navy">${Math.round(v.precio).toLocaleString("es-AR")}</span>
+                  )}
+                </div>
+              </Link>
+            </li>
+          ))}
+          <li className="pt-1 text-center text-xs text-acero">
+            {filtered.length} viaje{filtered.length !== 1 ? "s" : ""}
+          </li>
+        </ul>
+        <TableShell className="hidden md:block" footer={`${filtered.length} viaje${filtered.length !== 1 ? "s" : ""}`}>
             <table className={tableCls}>
               <TableHead headers={["Estado", "Fecha", "Cliente", "Ruta", "Tipo", "Precio", "Vehículo", ""]} />
               <tbody className={tbodyCls}>
@@ -218,6 +252,7 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
               </tbody>
             </table>
         </TableShell>
+        </>
       )}
     </div>
   );
