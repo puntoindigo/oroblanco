@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, ChevronRight, ClipboardList, MapPin, MapPinOff, Mic, Package, Receipt, ShieldAlert, Truck, Wallet, Wrench } from "lucide-react";
+import { AlarmClock, ChevronRight, ClipboardList, MapPin, MapPinOff, MessageCircleQuestion, Mic, Package, Receipt, ShieldAlert, Truck, Wallet, Wrench } from "lucide-react";
 import { requireSession } from "@/lib/require-session";
 import { prisma } from "@/lib/prisma";
 import { resumenVencimientos } from "@/lib/vencimientos-server";
@@ -8,7 +8,7 @@ import { listarCuentas } from "@/lib/cuenta-corriente";
 import { viajesPorFacturar } from "@/lib/facturar";
 import { resumenSeguros } from "@/lib/seguros";
 import { ESTADO_VIAJE_COLORS, ESTADO_VIAJE_LABELS } from "@/lib/constants";
-import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
+import { NUEVO_VIAJE_HREF, PREGUNTAR_HREF } from "@/lib/admin-nav";
 import { PageContainer } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
 import ViajeAvanzar from "@/components/admin/viaje-avanzar";
@@ -143,6 +143,12 @@ export default async function Inicio() {
           <span className="mt-1 block text-sm text-white/65">Decilo como en WhatsApp: «3 fletes a Córdoba, 1.400.000 cada uno»</span>
         </span>
         <ChevronRight className="size-6 shrink-0 text-oro" aria-hidden />
+      </Link>
+      <Link
+        href={PREGUNTAR_HREF}
+        className="-mt-3 inline-flex items-center gap-1.5 rounded-full border border-navy/12 bg-white px-3 py-1.5 text-sm font-medium text-navy-light hover:border-oro hover:text-navy sm:-mt-5"
+      >
+        <MessageCircleQuestion className="size-4 text-oro-dark" aria-hidden /> Preguntar
       </Link>
 
       {/* 2. En curso */}
