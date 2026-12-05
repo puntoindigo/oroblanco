@@ -4,6 +4,7 @@ import {
   armarCsv, armarLibroIva, BOM, calcularMargen, celdaCsv, comprobanteLabel, csvLibroIva, csvViajes, esHomologacion,
   facturadoMes, fechaCsv, gastosPorCategoria, mesActual, mesAnterior, mesSiguiente, nombreArchivo, nombreMes,
   numeroCsv, parseMes, posicionIva, rangoMes, topClientes, viajesPorEstado, type FacturaIva,
+  csvPlata, nombrePeriodo, parsePeriodo, rangoPeriodo,
 } from "../lib/reportes-calculo";
 
 let fallas = 0;
@@ -119,6 +120,36 @@ ok(lv2[1].startsWith(`"03/11/2026";"Cobrado";"'+Cliente"`), "CSV viajes: fecha, 
 ok(lv2[1].includes(`"121000,00";"Sí";"100000,00";"'-5";"FAC A 3-1 / NDC A 3-1"`), "CSV viajes: precio, neto y remito neutralizado");
 ok(lv2[2].includes(`"PENDIENTE"`) && lv2[2].endsWith(`"";"";"";"";""`), "CSV viajes: sin precio deja vacío");
 eq(nombreArchivo("Libro IVA ventas 2026-11\"; x"), "libro-iva-ventas-2026-11-x", "nombreArchivo seguro");
+
+// ── Plata: período y CSV
+eq(parsePeriodo("semana"), "semana", "parsePeriodo válido");
+eq(parsePeriodo("cualquiera"), "mes", "parsePeriodo default mes");
+eq(parsePeriodo(undefined), "mes", "parsePeriodo sin valor");
+const iso = (x: { gte: Date; lt: Date }) => [x.gte.toISOString().slice(0, 10), x.lt.toISOString().slice(0, 10)];
+const sab = new Date("2026-12-05T15:00:00Z"); // sábado 5/12 (AR)
+eq(iso(rangoPeriodo("hoy", sab)), ["2026-12-05", "2026-12-06"], "rangoPeriodo hoy");
+eq(iso(rangoPeriodo("semana", sab)), ["2026-11-30", "2026-12-07"], "rangoPeriodo semana: lunes a domingo, cruza mes");
+eq(iso(rangoPeriodo("semana", new Date("2026-12-07T12:00:00Z"))), ["2026-12-07", "2026-12-14"], "rangoPeriodo semana en lunes");
+eq(iso(rangoPeriodo("semana", new Date("2026-12-07T02:00:00Z"))), ["2026-11-30", "2026-12-07"], "rangoPeriodo semana: lunes 02:00 UTC es domingo AR");
+eq(iso(rangoPeriodo("mes", sab)), ["2026-12-01", "2027-01-01"], "rangoPeriodo mes");
+eq(iso(rangoPeriodo("mes-anterior", new Date("2027-01-10T12:00:00Z"))), ["2026-12-01", "2027-01-01"], "rangoPeriodo mes anterior cruza año");
+eq(iso(rangoPeriodo("anio", sab)), ["2026-01-01", "2027-01-01"], "rangoPeriodo año");
+eq(iso(rangoPeriodo("hoy", new Date("2027-01-01T01:00:00Z"))), ["2026-12-31", "2027-01-01"], "rangoPeriodo hoy en hora AR");
+eq(nombrePeriodo("semana", sab), "semana del 30/11", "nombrePeriodo semana");
+eq(nombrePeriodo("mes-anterior", sab), "noviembre 2026", "nombrePeriodo mes anterior");
+eq(nombrePeriodo("anio", sab), "2026", "nombrePeriodo año");
+const cp = csvPlata(
+  [
+    { fecha: new Date("2026-12-03T00:00:00Z"), concepto: "Gasto", comprobante: "Peaje", detalle: "=peaje", importe: -1500 },
+    { fecha: new Date("2026-12-01T00:00:00Z"), concepto: "Factura", comprobante: "A 00003-00000171", detalle: "FC SA", importe: 1694000 },
+  ],
+  { facturado: 1694000, cobrado: 0, porCobrar: 2000000, gastos: 1500, margen: 1398500 }
+);
+const lp = cp.slice(1).trim().split("\r\n");
+ok(cp.startsWith(BOM), "CSV plata: BOM");
+ok(lp[1].startsWith(`"01/12/2026";"Factura"`) && lp[2].startsWith(`"03/12/2026";"Gasto"`), "CSV plata: ordenado por fecha");
+ok(lp[2].includes(`"'=peaje";"-1500,00"`), "CSV plata: detalle neutralizado, gasto negativo");
+ok(lp.some((l) => l.includes(`"Por cobrar (saldo de clientes)";"2000000,00"`)), "CSV plata: totales al final");
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);

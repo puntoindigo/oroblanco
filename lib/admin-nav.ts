@@ -19,6 +19,7 @@ import {
   Landmark,
   Mic,
   PackageCheck,
+  PiggyBank,
   Plug,
   Receipt,
   Route,
@@ -87,8 +88,9 @@ export const ADMIN_NAV: NavSection[] = [
     id: "plata",
     label: "Plata",
     icon: Banknote,
-    home: "/admin/facturar",
+    home: "/admin/plata",
     items: [
+      { href: "/admin/plata", label: "Resumen", icon: PiggyBank, key: "" },
       // La página "Por facturar" la construye el stream "facturar".
       { href: "/admin/facturar", label: "Por facturar", icon: Receipt, key: "B" },
       { href: "/admin/facturas", label: "Facturas", icon: FileText, key: "F" },
