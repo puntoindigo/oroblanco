@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Salidas de QA (Playwright y Postgres local), ver docs/QA.md.
+    "e2e/.results/**",
+    "e2e/.report/**",
+    "scripts/dev-db/.data/**",
   ]),
 ]);
 
