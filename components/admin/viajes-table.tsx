@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ActionLink } from "@/components/ui/action";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls, tdCls } from "@/components/ui/table-shell";
 import { cn } from "@/lib/utils";
+import { FiltroChips } from "@/components/admin/filtro-chips";
 
 type Vehiculo = { patente: string; marca: string; modelo: string } | null;
 type Viaje = {
@@ -50,18 +51,29 @@ function inicioMes(mesesAtras = 0) {
   return new Date(d.getFullYear(), d.getMonth() - mesesAtras, 1);
 }
 
-export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
+export default function ViajesTable({
+  viajes,
+  estado = "",
+  periodo: periodoParam,
+}: {
+  viajes: Viaje[];
+  /** ?estado= de la URL ("" = todos). */
+  estado?: string;
+  /** ?periodo= de la URL (mes | 3m | todo; por defecto mes). */
+  periodo?: string;
+}) {
   const router = useRouter();
-  const [filtro, setFiltro] = useState("");
-  const [periodo, setPeriodo] = useState("mes");
+  const filtro = ESTADOS_FILTER.some((e) => e.value === estado) ? estado : "";
+  const periodo = PERIODOS.some((p) => p.value === periodoParam) ? periodoParam! : "mes";
+  const params = { estado: filtro || undefined, periodo: periodo === "mes" ? undefined : periodo };
   const [changingId, setChangingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
-  const desde = periodo === "mes" ? inicioMes(0) : periodo === "3m" ? inicioMes(2) : null;
-
-  const filtered = viajes
-    .filter((v) => !filtro || v.estado === filtro)
-    .filter((v) => !desde || (v.fecha && new Date(v.fecha) >= desde));
+  const enPeriodo = useMemo(() => {
+    const desde = periodo === "mes" ? inicioMes(0) : periodo === "3m" ? inicioMes(2) : null;
+    return viajes.filter((v) => !desde || (v.fecha && new Date(v.fecha) >= desde));
+  }, [viajes, periodo]);
+  const filtered = useMemo(() => enPeriodo.filter((v) => !filtro || v.estado === filtro), [enPeriodo, filtro]);
 
   const listItems = useMemo(
     () => filtered.map((v) => ({ id: v.id, href: `/admin/viajes/${v.id}` })),
@@ -101,45 +113,28 @@ export default function ViajesTable({ viajes }: { viajes: Viaje[] }) {
 
   return (
     <div className="space-y-4">
-      {/* Filtros de período */}
-      <div className="flex flex-wrap gap-1.5 items-center">
-        <span className="text-xs text-acero font-medium mr-1">Período:</span>
-        {PERIODOS.map((p) => (
-          <button
-            key={p.value}
-            onClick={() => setPeriodo(p.value)}
-            className={`text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${
-              periodo === p.value
-                ? "bg-navy text-white"
-                : "bg-white border border-navy/10 text-acero hover:bg-blanco"
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Filtros de estado */}
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-        {ESTADOS_FILTER.map((e) => (
-          <button
-            key={e.value}
-            onClick={() => setFiltro(e.value)}
-            className={`shrink-0 text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${
-              filtro === e.value
-                ? "bg-oro text-navy"
-                : "bg-white border border-navy/10 text-acero hover:bg-blanco"
-            }`}
-          >
-            {e.label}
-            {e.value && (
-              <span className="ml-1 text-[10px] opacity-70">
-                ({viajes.filter((v) => !desde || (v.fecha && new Date(v.fecha) >= desde)).filter((v) => v.estado === e.value).length})
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      {/* Filtros: período y estado como chips, guardados en la URL (?periodo=&estado=) */}
+      <FiltroChips
+        ruta="/admin/viajes"
+        params={params}
+        param="periodo"
+        label="Período"
+        tone="navy"
+        activo={periodo === "mes" ? "" : periodo}
+        chips={PERIODOS.map((p) => ({ value: p.value === "mes" ? "" : p.value, label: p.label }))}
+      />
+      <FiltroChips
+        ruta="/admin/viajes"
+        params={params}
+        param="estado"
+        label="Estado"
+        activo={filtro}
+        chips={ESTADOS_FILTER.map((e) => ({
+          value: e.value,
+          label: e.label,
+          count: e.value ? enPeriodo.filter((v) => v.estado === e.value).length : enPeriodo.length,
+        }))}
+      />
 
       {filtered.length === 0 ? (
         <EmptyState

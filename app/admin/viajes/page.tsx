@@ -1,15 +1,17 @@
 import { prisma } from "@/lib/prisma";
-import { Download, Mic, Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { NUEVO_VIAJE_HREF } from "@/lib/admin-nav";
 import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { ActionLink } from "@/components/ui/action";
 import ViajesTable from "@/components/admin/viajes-table";
+import { AccionPrincipal } from "@/components/admin/accion-principal";
 import { requireSession } from "@/lib/require-session";
 
 export const dynamic = "force-dynamic";
 
-export default async function ViajesPage() {
+export default async function ViajesPage({ searchParams }: { searchParams: Promise<{ estado?: string; periodo?: string }> }) {
   await requireSession();
+  const sp = await searchParams;
   const viajes = await prisma.viaje.findMany({
     select: {
       id: true, estado: true, fecha: true, origen: true, destino: true,
@@ -41,13 +43,12 @@ export default async function ViajesPage() {
             <ActionLink href="/admin/viajes/nuevo" variant="secondary" size="md">
               <Plus aria-hidden /> Cargar a mano
             </ActionLink>
-            <ActionLink href={NUEVO_VIAJE_HREF} size="md">
-              <Mic aria-hidden /> Nuevo viaje
-            </ActionLink>
+            {/* En el celular lo cubre el botón central de la barra inferior (mismo destino). */}
+            <AccionPrincipal href={NUEVO_VIAJE_HREF} label="Viaje" soloDesktop />
           </>
         }
       />
-      <ViajesTable viajes={viajes} />
+      <ViajesTable viajes={viajes} estado={sp.estado} periodo={sp.periodo} />
     </PageContainer>
   );
 }
