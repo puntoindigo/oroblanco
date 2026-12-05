@@ -76,8 +76,9 @@ const AHORA = new Date("2026-12-05T08:00:00Z");
   ok(bateriaValida(55.4) === 55 && bateriaValida(-1) === null && bateriaValida(null) === null && bateriaValida("") === null, "batería 0–100");
   ok(haceCorto(new Date(AHORA.getTime() - 5 * 60_000), AHORA.getTime()) === "hace 5 min", "hace 5 min");
   ok(haceCorto(null, AHORA.getTime()) === "nunca", "nunca");
-  const viejo = { at: new Date(AHORA.getTime() - 3600_000), lat: 1, lng: 1 };
-  const nuevo = { at: new Date(AHORA.getTime() - 60_000), lat: 2, lng: 2 };
+  type Senal = { at: Date | null; lat: number | null; lng: number | null };
+  const viejo: Senal = { at: new Date(AHORA.getTime() - 3600_000), lat: 1, lng: 1 };
+  const nuevo: Senal = { at: new Date(AHORA.getTime() - 60_000), lat: 2, lng: 2 };
   ok(senalMasReciente(viejo, nuevo).lat === 2 && senalMasReciente(nuevo, viejo).lat === 2, "gana la señal más reciente");
   ok(senalMasReciente({ at: null, lat: null, lng: null }, nuevo).lat === 2 && senalMasReciente(viejo, null).lat === 1, "señal sin fecha pierde");
 }

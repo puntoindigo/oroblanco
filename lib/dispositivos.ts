@@ -66,7 +66,6 @@ export async function canjearCodigo(
       ...(extra.plataforma ? { plataforma: extra.plataforma } : {}),
       ...(extra.instalada != null ? { instalada: extra.instalada } : {}),
       ...(extra.gpsPermiso ? { gpsPermiso: extra.gpsPermiso } : {}),
-      ultimaVez: ahora,
     },
   });
   if (count !== 1) return null;
