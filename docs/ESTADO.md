@@ -41,7 +41,7 @@
 
 ## Próximos pasos (plan)
 
-1. Roles: cuentas con y sin acceso a Plata (`puedeVerPlata`).
+1. Roles: cuentas con y sin acceso a Plata (`puedeVerPlata`): ocultar Plata en el menú, proteger las APIs de Plata y `/admin/clientes`.
 2. Cobros: cargar los eCheqs del reporte del banco como pagos y conciliar con facturas.
 3. Pulido móvil: pestaña "Celulares" visible sin deslizar, patente repetida en la tarjeta del celular.
 4. GPS en segundo plano (evaluar wrapper nativo) si el uso real lo pide.

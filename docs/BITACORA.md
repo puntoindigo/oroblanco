@@ -3,6 +3,15 @@
 Registro cronológico de lo hecho, desde cualquier lugar de trabajo (Mac o marketing-1). Entrada nueva arriba.
 Formato: fecha y hora · **Hecho** · **Devolución** (problemas encontrados) · **Mejora** · **Plan**.
 
+## 2026-12-05 — 09:30
+
+- **Hecho:** producción con archivo de viajes y montos solo en Plata (`lib/permisos.ts`). Los 59 viajes
+  "Sin registrar" quedaron archivados (19 activos). Cliente duplicado por CUIT unificado (3 viajes y 7 pagos movidos
+  al registro con razón social real) y seed corregido para que no lo vuelva a crear. Copia de marketing-1 al día;
+  oroblanco agregado a `~/projects/docs/actividad-reciente.md` de marketing-1.
+- **Pendiente técnico:** ocultar Plata en el menú y proteger las APIs de Plata con `puedeVerPlata` cuando haya roles;
+  `/admin/clientes` muestra saldos.
+
 ## 2026-12-05 — mañana
 
 - **Hecho:** número de viaje `V-0001` (75 viajes numerados por fecha de alta), regla "Flete a/desde/local",
