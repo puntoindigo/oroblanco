@@ -373,7 +373,7 @@ function Confirmacion({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="confirmar-factura">
-      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-5">
+      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-5">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="confirmar-factura" className="font-semibold text-navy">Confirmá la factura</h2>
