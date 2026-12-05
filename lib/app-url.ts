@@ -48,3 +48,26 @@ export function origenPermitido(origin: string, permitidos: Set<string>, env: Re
   if (permitidos.has(origin)) return true;
   return env.NODE_ENV !== "production" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }
+
+/**
+ * Origen público por el que entró el admin, para links que se abren en OTRO dispositivo (p.ej. el QR de
+ * alta de un celular): el mismo dominio que tiene abierto el admin. En producción nunca devuelve
+ * localhost ni *.vercel.app (URLs internas o protegidas): ahí cae en appBaseUrl.
+ */
+export function origenPublico(
+  hostHeader: string | null | undefined,
+  proto: string | null | undefined,
+  env: Record<string, string | undefined> = process.env
+): string {
+  const host = (hostHeader ?? "").split(",")[0].trim().toLowerCase();
+  const sinPuerto = hostDe(host);
+  const prod = env.NODE_ENV === "production";
+  const valido = /^[a-z0-9.-]+(:\d+)?$/.test(host) && !host.startsWith(".");
+  const interno = sinPuerto.endsWith(".vercel.app") || sinPuerto === "localhost" || sinPuerto === "127.0.0.1";
+  if (!valido || (prod && interno)) {
+    if (esDominioPropio(sinPuerto)) return `https://${sinPuerto}`;
+    return env.NEXT_PUBLIC_APP_URL ?? ORIGEN_ECOSISTEMA;
+  }
+  const esquema = !prod && (proto ?? "").replace(/:$/, "").split(",")[0].trim() === "http" ? "http" : "https";
+  return `${esquema}://${host}`;
+}

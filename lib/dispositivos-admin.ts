@@ -2,7 +2,7 @@
 import QRCode from "qrcode";
 import type { NextRequest } from "next/server";
 import { prisma } from "./prisma";
-import { appBaseUrl, hostDe } from "./app-url";
+import { origenPublico } from "./app-url";
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 
@@ -31,7 +31,9 @@ export async function asignacionDeBody(b: Record<string, unknown>): Promise<
 
 /** Link corto de alta (/alta/CODIGO) con el dominio por el que entró el admin. */
 export function linkAlta(req: NextRequest, codigo: string): string {
-  return `${appBaseUrl(hostDe(req.headers.get("host")), req.nextUrl.origin)}/alta/${codigo}`;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol;
+  return `${origenPublico(host, proto)}/alta/${codigo}`;
 }
 
 /** QR en SVG (sin dependencias del lado del cliente). */

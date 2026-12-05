@@ -1,6 +1,6 @@
 // Tests puros del chequeo de Origin de proxy.ts (lib/app-url.ts).
 // Uso: npx tsx scripts/test-origenes.mts
-import { origenesPermitidos, origenPermitido } from "../lib/app-url";
+import { origenesPermitidos, origenPermitido, origenPublico } from "../lib/app-url";
 
 let fallas = 0;
 const ok = (c: unknown, m: string) => {
@@ -47,6 +47,16 @@ ok(origenPermitido("http://localhost:3100", d, dev), "dev: localhost en otro pue
 ok(origenPermitido("http://127.0.0.1:3000", d, dev), "dev: 127.0.0.1");
 ok(!origenPermitido("http://localhost.evil.com", d, dev), "dev: host engañoso NO");
 ok(!origenPermitido("https://otra.puntoindigo.com", d, dev), "dev: otra app del ecosistema NO");
+
+// ── Origen del QR de alta de celulares: el dominio por el que entró el admin
+ok(origenPublico("transporteoroblanco.com", "https", prod) === "https://transporteoroblanco.com", "qr: dominio propio");
+ok(origenPublico("oroblanco.puntoindigo.com", "https", prod) === "https://oroblanco.puntoindigo.com", "qr: dominio del ecosistema");
+ok(origenPublico("oroblanco.puntoindigo.com", "http", prod) === "https://oroblanco.puntoindigo.com", "qr: prod siempre https");
+ok(origenPublico("oroblanco-abc123-puntoindigo.vercel.app", "https", prod) === "https://oroblanco.puntoindigo.com", "qr: prod *.vercel.app NO");
+ok(origenPublico("localhost:3000", "http", prod) === "https://oroblanco.puntoindigo.com", "qr: prod localhost NO");
+ok(origenPublico("evil.com/x", "https", prod) === "https://oroblanco.puntoindigo.com", "qr: host inválido NO");
+ok(origenPublico("localhost:3137", "http:", dev) === "http://localhost:3137", "qr: dev localhost con puerto");
+ok(origenPublico("192.168.1.29:3137", "http", dev) === "http://192.168.1.29:3137", "qr: dev IP de la red");
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);
