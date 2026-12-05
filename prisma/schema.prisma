@@ -109,6 +109,9 @@ model Vehiculo {
 
 model Viaje {
   id             String            @id @default(cuid())
+  // Número visible del viaje ("V-0012", ver lib/viaje-numero.ts). Correlativo y único. Las filas que ya
+  // existían las numera prisma/seed-numerar-viajes.mjs por fecha de alta (corre ANTES de db push).
+  numero         Int               @unique @default(autoincrement())
   estado         EstadoViaje       @default(PRESUPUESTO)
   fecha          DateTime?
   fechaSolicitud DateTime?
