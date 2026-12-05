@@ -76,6 +76,7 @@ model Empleado {
   eirs          EIR[]
   liquidaciones Liquidacion[]
   gastos        Gasto[] // adelantos / viáticos cargados al empleado
+  dispositivos  Dispositivo[] // celulares asignados al chofer (/admin/flota/celulares)
 }
 
 model Vehiculo {
@@ -103,6 +104,7 @@ model Vehiculo {
   pesadas          TicketPesada[]
   choferes         Empleado[]      @relation("ChoferVehiculo")
   choferesAcoplado Empleado[]      @relation("ChoferAcoplado")
+  dispositivos     Dispositivo[]   // celulares asignados al camión (/admin/flota/celulares)
 }
 
 model Viaje {
@@ -362,6 +364,36 @@ model TicketPesada {
 
   @@index([viajeId])
   @@index([contenedorNum])
+}
+
+// Celular de la empresa dado de alta para un camión y/o chofer (/admin/flota/celulares, app /celular).
+// Alta: el admin genera un código de un solo uso (vence en 24 h) que el celular canjea por un token
+// secreto. Del código y del token solo se guarda el sha256; nunca en claro.
+model Dispositivo {
+  id              String    @id @default(cuid())
+  nombre          String
+  tokenHash       String?   @unique // sha256 del token del celular (null = sin alta o dado de baja)
+  altaCodigoHash  String?   @unique // sha256 del código de alta pendiente (null = usado o sin código)
+  altaVence       DateTime? // vencimiento del código de alta pendiente
+  altaUsadaAt     DateTime? // cuándo el celular canjeó el último código
+  vehiculoId      String?
+  vehiculo        Vehiculo? @relation(fields: [vehiculoId], references: [id], onDelete: SetNull)
+  empleadoId      String?
+  empleado        Empleado? @relation(fields: [empleadoId], references: [id], onDelete: SetNull)
+  plataforma      String? // android | ios | otro
+  instalada       Boolean   @default(false) // la app está instalada (abre como app, no en el navegador)
+  gpsPermiso      String    @default("desconocido") // concedido | denegado | preguntar | desconocido
+  ultimaVez       DateTime? // última señal (ping o estado)
+  ultimaLat       Float?
+  ultimaLng       Float?
+  ultimaPrecision Float?
+  bateria         Int? // % de batería (solo Android/Chrome lo informa)
+  activo          Boolean   @default(true) // false = dado de baja
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([vehiculoId])
+  @@index([empleadoId])
 }
 
 // Recorrido GPS del chofer durante un viaje.
