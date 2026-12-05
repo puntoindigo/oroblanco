@@ -48,8 +48,10 @@ async function main() {
   console.log("✔ Vehículo:", vehiculo.patente, vehiculo.marca, vehiculo.modelo);
 
   // ── Cliente (emisor de cheques, CUIT 23-35250140-9) ───────────────────────
+  // El CUIT puede estar guardado con o sin guiones (la carga de datos reales lo guarda solo en dígitos).
   let cliente = await prisma.cliente.findFirst({
-    where: { cuit: "23-35250140-9" },
+    where: { cuit: { in: ["23-35250140-9", "23352501409"] } },
+    orderBy: { createdAt: "asc" },
   });
   if (!cliente) {
     cliente = await prisma.cliente.create({
