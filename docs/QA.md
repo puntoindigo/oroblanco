@@ -34,8 +34,8 @@ POSTGRES_PRISMA_URL=$U DATABASE_URL_UNPOOLED=$U DATABASE_URL=$U npx next build
   Los e2e directamente agregan esa cookie (`e2e/fixtures.ts`).
 - **Seed** (`scripts/dev-db/seed.mjs`, fechas relativas a hoy): borra todo y carga.
 - Puertos configurables: `QA_PORT` (3000), `QA_PG_PORT` (54329), `QA_ACCOUNTS_PORT` (3999), `QA_PG_DIR`.
-  Ojo: el middleware solo acepta POST/PUT/DELETE a `/api` con `Origin: http://localhost:3000`; con otro `QA_PORT` las
-  mutaciones desde el navegador dan 403 (los e2e reescriben el Origin para que igual anden).
+  `proxy.ts` (ex `middleware.ts`) acepta mutaciones a `/api` desde `http://localhost`/`127.0.0.1` en cualquier puerto
+  fuera de producción, así que otro `QA_PORT` también anda (lista de orígenes en `lib/app-url.ts`).
 
 ## Credenciales de prueba (solo locales, generadas para QA)
 
@@ -62,8 +62,10 @@ POSTGRES_PRISMA_URL=$U DATABASE_URL_UNPOOLED=$U DATABASE_URL=$U npx next build
 
 - `smoke.spec.ts`: login de prueba (redirect a fake-accounts y vuelta), la home carga, y **cada link `/admin/...` del layout**
   (se leen del DOM, así sigue andando con la nav nueva) carga sin status ≥ 400, sin overlay de error y sin errores de consola.
-- `viaje-rapido.spec.ts`, `facturar.spec.ts`, `seguros.spec.ts`: specs de las rutas nuevas. Quedan **fixme automático**
-  mientras no exista `app/<ruta>/page.tsx` (o la ruta dé 404) y se activan solas al integrar. Los locators son por rol/texto
+- `viaje-rapido.spec.ts`, `facturar.spec.ts`, `seguros.spec.ts`: specs de las rutas nuevas (ya integradas, corren siempre;
+  `fixmeSiNoExiste` queda en `fixtures.ts` para rutas futuras).
+- `login.spec.ts`: `/admin/login` sin cookie, con cookie inválida y con sesión de una cuenta no autorizada responde 200 (sin loop).
+- `pwa.spec.ts`: manifest (`start_url` /admin, standalone, íconos 192/512 + maskable), apple-touch-icon y metas de iPhone. Los locators son por rol/texto
   y tolerantes; si la UI final usa otros textos, ajustarlos ahí. El de viaje rápido verifica en la DB que se crearon 3 viajes
   a Córdoba de $1.400.000 vinculados a FC LOGISTICA SA (sin duplicar el cliente).
 - Ruido de consola conocido: lista `RUIDO` en `e2e/fixtures.ts`.
@@ -83,10 +85,11 @@ POSTGRES_PRISMA_URL=$U DATABASE_URL_UNPOOLED=$U DATABASE_URL=$U npx next build
 
 ### Problemas conocidos en main (no son regresiones)
 
-1. **`/admin/login` sin sesión válida entra en loop de redirect** (307 a sí misma → ERR_TOO_MANY_REDIRECTS):
+1. ~~**`/admin/login` sin sesión válida entra en loop de redirect**~~ (arreglado en feat/pwa: el login se movió a
+   `app/(acceso)/admin/login`, fuera del layout protegido; ver `e2e/login.spec.ts`) (307 a sí misma → ERR_TOO_MANY_REDIRECTS):
    `app/admin/layout.tsx` también envuelve a `app/admin/login/page.tsx` y redirige a `/admin/login` cuando no hay sesión.
    Pasa con cookie inválida/no autorizada y al volver del logout (`/api/auth/logout` → accounts → `/admin/login`). Por eso
    Playwright espera `/` (pública) para saber que el server está listo. Dueño: stream "inicio" (layout).
 2. `/api/auth/logout` borra la cookie con `domain=.puntoindigo.com` y `secure`, así que en localhost no la borra; en local el
    logout lo hace fake-accounts.
-3. `middleware.ts` deprecado en Next 16 (aviso en `next dev`/`next build`).
+3. ~~`middleware.ts` deprecado en Next 16~~ (migrado a `proxy.ts` en feat/pwa).

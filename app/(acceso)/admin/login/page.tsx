@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { getRawSession } from "@/lib/session";
+import { getRawSession, getSession } from "@/lib/session";
 import { appBaseUrl, hostDe } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
@@ -10,12 +10,14 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  // Si ya tiene sesión válida en el ecosistema, ir al admin
-  const existing = await getRawSession();
-  if (existing) redirect("/admin");
+  // Esta página vive fuera de app/admin/layout.tsx (que redirige acá sin sesión): si no, loop infinito.
+  // Solo se va al admin con sesión válida Y autorizada; con cookie válida de otra cuenta del ecosistema
+  // se muestra "no autorizada" (ir a /admin la mandaría de vuelta acá).
+  if (await getSession()) redirect("/admin");
+  const sinPermiso = !!(await getRawSession());
 
   const { error } = await searchParams;
-  const isUnauthorized = error === "unauthorized";
+  const isUnauthorized = error === "unauthorized" || sinPermiso;
   const isSsoError = error === "sso";
 
   const appUrl = appBaseUrl(hostDe((await headers()).get("host")));

@@ -19,7 +19,8 @@ const barlowCondensed = Barlow_Condensed({
 });
 
 // viewport-fit=cover: habilita env(safe-area-inset-*) para la barra inferior del admin en el celular.
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+// themeColor: barra del sistema / ventana de la PWA en el navy de la marca.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0F1A2E" };
 
 export const metadata: Metadata = {
   title: "Oro Blanco Transporte y Logística | Fletes Nacionales desde Rosario",
@@ -35,6 +36,9 @@ export const metadata: Metadata = {
     "carga refrigerada",
     "carga a granel",
   ],
+  // PWA (app/manifest.ts): título y barra de estado al instalarla en iPhone ("Agregar a inicio").
+  applicationName: "Oro Blanco",
+  appleWebApp: { capable: true, title: "Oro Blanco", statusBarStyle: "black" },
   openGraph: {
     title: "Oro Blanco Transporte y Logística",
     description: "Fletes nacionales e interprovinciales desde Rosario. Presupuesto rápido.",
