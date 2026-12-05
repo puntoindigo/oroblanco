@@ -29,7 +29,7 @@ async function facturasEn(rango: Rango, movimiento: "emitida" | "recibida"): Pro
   });
 }
 
-const facturasDelMes = (mes: Mes, movimiento: "emitida" | "recibida") => facturasEn(rangoMes(mes), movimiento);
+export const facturasDelMes = (mes: Mes, movimiento: "emitida" | "recibida") => facturasEn(rangoMes(mes), movimiento);
 
 export async function libroIva(mes: Mes, libro: LibroIva) {
   return armarLibroIva(await facturasDelMes(mes, MOVIMIENTO_LIBRO[libro]));

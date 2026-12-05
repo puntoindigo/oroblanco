@@ -17,6 +17,7 @@ import {
   FolderOpen,
   House,
   Landmark,
+  MessageCircleQuestion,
   Mic,
   PackageCheck,
   PiggyBank,
@@ -51,6 +52,9 @@ export type NavSection = {
 
 /** Nuevo viaje por voz: botón central de la barra inferior y botón grande del Inicio. */
 export const NUEVO_VIAJE_HREF = "/admin/viajes/rapido";
+
+/** Asistente de consulta: chip del Inicio y entrada de Plata. */
+export const PREGUNTAR_HREF = "/admin/preguntar";
 
 export const INICIO_ITEM: NavItem = { href: "/admin", label: "Inicio", icon: House, key: "H" };
 
@@ -100,6 +104,8 @@ export const ADMIN_NAV: NavSection[] = [
       { href: "/admin/liquidaciones", label: "Liquidaciones", icon: FileSpreadsheet, key: "L" },
       { href: "/admin/clientes", label: "Clientes", icon: Contact, key: "C" },
       { href: "/admin/reportes", label: "Reportes", icon: FileBarChart, key: "" },
+      // Asistente de consulta (solo lectura): "¿cuánto facturé?", "¿quién me debe?".
+      { href: PREGUNTAR_HREF, label: "Preguntar", icon: MessageCircleQuestion, key: "K" },
     ],
   },
   {
