@@ -175,6 +175,7 @@ model Gasto {
   viajeId               String?
   viaje                 Viaje?         @relation(fields: [viajeId], references: [id])
   proveedorCuit         String? // CUIT del proveedor (se completa al conciliar con una factura recibida)
+  comprobanteUrl        String? // foto del ticket en el Blob privado (carpeta gastos/); se sirve por /api/gastos/[id]/comprobante
   factura               Factura? // factura recibida conciliada con este gasto
   mantenimiento         Mantenimiento? // mantenimiento de flota registrado también como gasto
   liquidacion           Liquidacion?   @relation("LiquidacionGastoPago") // pago de una liquidación de chofer
