@@ -68,7 +68,7 @@ export default async function ReportesPanorama({ periodo = "mes", ruta = "/admin
           download
           aria-label="Descargar CSV del período"
         >
-          <Download aria-hidden /> <span className="hidden min-[400px]:inline">Descargar</span>
+          <Download aria-hidden /> <span className="hidden sm:inline">Descargar</span>
         </a>
       </div>
 

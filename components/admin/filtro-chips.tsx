@@ -1,8 +1,12 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 // Filtros como chips (links): el filtro vive en la URL (?estado=…), así se puede compartir, volver atrás
-// y recargar sin perderlo. Sirve en componentes de servidor y de cliente.
+// y recargar sin perderlo. Sirve en componentes de servidor y de cliente. En el celular la fila scrollea
+// de costado y el chip activo se trae a la vista.
 
 export type Chip = { value: string; label: string; count?: number };
 
@@ -24,6 +28,7 @@ export function FiltroChips({
   activo,
   label,
   tone = "oro",
+  ocultarVacios = false,
   className,
 }: {
   ruta: string;
@@ -37,14 +42,25 @@ export function FiltroChips({
   /** Nombre del grupo para lectores de pantalla. */
   label: string;
   tone?: "oro" | "navy";
+  /** Oculta los chips con conteo 0 (salvo el activo y "Todos"). */
+  ocultarVacios?: boolean;
   className?: string;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const el = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!nav || !el || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: el.offsetLeft - nav.offsetLeft - 16, behavior: "smooth" });
+  }, [activo]);
+  const visibles = ocultarVacios ? chips.filter((c) => !c.value || c.value === activo || c.count !== 0) : chips;
   return (
     <nav
+      ref={navRef}
       aria-label={label}
       className={cn("-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0", className)}
     >
-      {chips.map((c) => {
+      {visibles.map((c) => {
         const on = c.value === activo;
         return (
           <Link

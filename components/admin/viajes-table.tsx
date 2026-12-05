@@ -129,6 +129,7 @@ export default function ViajesTable({
         param="estado"
         label="Estado"
         activo={filtro}
+        ocultarVacios
         chips={ESTADOS_FILTER.map((e) => ({
           value: e.value,
           label: e.label,
