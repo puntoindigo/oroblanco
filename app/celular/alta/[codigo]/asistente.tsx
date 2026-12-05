@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { CheckCircle2, Link2, Loader2, MapPin, Send, Truck, User } from "lucide-react";
 import {
   LS_SIN_INSTALAR,
@@ -12,6 +13,7 @@ import {
   btnPrincipal,
   escribirLS,
   leerBateria,
+  linkSecundario,
   pedirPosicion,
   useLS,
   useEntorno,
@@ -63,7 +65,12 @@ export default function AsistenteAlta({ codigo, camion, chofer }: { codigo: stri
       escribirLS(LS_TOKEN, j.token);
       setToken(j.token);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo vincular. Probá de nuevo.");
+      // fetch tira TypeError ("Failed to fetch") cuando no hay señal: mensaje en criollo.
+      setError(
+        e instanceof TypeError || !navigator.onLine
+          ? "Sin conexión. Revisá los datos o el WiFi y tocá Vincular de nuevo."
+          : e instanceof Error ? e.message : "No se pudo vincular. Probá de nuevo."
+      );
     } finally {
       setVinculando(false);
     }
@@ -127,7 +134,12 @@ export default function AsistenteAlta({ codigo, camion, chofer }: { codigo: stri
               {prueba === "enviando" ? "Enviando…" : "Probar envío"}
             </button>
             {prueba === "error" && (
-              <p role="alert" className="text-base text-amber-200">No llegó. Revisá la señal y la ubicación y probá de nuevo.</p>
+              <>
+                <p role="alert" className="text-base text-amber-200">No llegó. Revisá la señal y la ubicación y probá de nuevo.</p>
+                <button type="button" className={linkSecundario} onClick={() => location.replace("/celular")}>
+                  Seguir igual y abrir la app
+                </button>
+              </>
             )}
           </>
         )}
@@ -175,6 +187,9 @@ export function CodigoInvalido() {
     <div className="rounded-2xl border border-red-400/30 bg-red-500/10 p-6 text-center">
       <h1 className="mb-2 text-xl font-bold">Este código no sirve</h1>
       <p className="text-base text-white/70">Ya se usó o venció (dura 24 horas). Pedile a la oficina un código nuevo.</p>
+      <Link href="/celular" className={linkSecundario}>
+        Tengo otro código
+      </Link>
     </div>
   );
 }

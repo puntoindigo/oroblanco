@@ -48,7 +48,7 @@ const GPS: Record<string, { label: string; tone: PillTone }> = {
 };
 
 const horaVence = (iso: string) =>
-  new Date(iso).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 
 async function pedir(url: string, init: RequestInit): Promise<{ ok: true; j: Record<string, unknown> } | { ok: false; error: string }> {
   const res = await fetch(url, { ...init, headers: { "Content-Type": "application/json" } }).catch(() => null);
