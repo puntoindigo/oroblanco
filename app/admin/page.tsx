@@ -175,7 +175,7 @@ export default async function Inicio() {
         {enCurso.length === 0 ? (
           <div className="card-ob p-5 text-center text-acero">No hay viajes en la calle.</div>
         ) : (
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {enCurso.map((v) => {
               const cliente = v.clienteRel ? v.clienteRel.empresa?.trim() || v.clienteRel.nombre : v.empresa?.trim() || v.cliente;
               const chofer = v.empleado ? [v.empleado.nombre, v.empleado.apellido].filter(Boolean).join(" ") : null;
@@ -187,7 +187,7 @@ export default async function Inicio() {
               const gpsViejo = enLaCalle && (!senal.at || ahora - senal.at.getTime() > 2 * HORA);
               const mapa = senal.lat != null && senal.lng != null ? `https://maps.google.com/?q=${senal.lat},${senal.lng}` : null;
               return (
-                <li key={v.id} className="card-ob flex flex-col p-4">
+                <li key={v.id} className="card-ob flex min-w-0 flex-col p-4">
                   <div className="flex items-start gap-2">
                     <Link href={`/admin/viajes/${v.id}`} className="min-w-0 flex-1">
                       <span className="block truncate text-lg font-bold text-navy">{cliente}</span>
@@ -195,7 +195,7 @@ export default async function Inicio() {
                         {v.origen} → {v.destino}
                       </span>
                     </Link>
-                    <Pill className={ESTADO_VIAJE_COLORS[v.estado]}>{ESTADO_VIAJE_LABELS[v.estado]}</Pill>
+                    <Pill className={cn("shrink-0", ESTADO_VIAJE_COLORS[v.estado])}>{ESTADO_VIAJE_LABELS[v.estado]}</Pill>
                   </div>
                   <div className="mt-2 space-y-1 text-sm text-acero [&_svg]:size-4 [&_svg]:shrink-0">
                     <p className="flex items-center gap-1.5 truncate">
