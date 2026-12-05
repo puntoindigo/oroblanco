@@ -6,7 +6,6 @@ import { PageContainer, PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { actionClass } from "@/components/ui/action";
 import ReportesMes from "@/components/admin/reportes-mes";
-import ReportesPanorama from "@/components/admin/reportes-panorama";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +36,6 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         description={<>Para el dueño y el contador · <span className="font-semibold text-navy">{nombreMes(mes)}</span></>}
         actions={<ReportesMes mes={mes} ruta="/admin/reportes" />}
       />
-      <ReportesPanorama />
       <div className="grid gap-4 md:grid-cols-3">
         {tarjetas.map((t) => (
           <Link key={t.href} href={t.href} className="block rounded-xl border border-navy/8 bg-white p-5 transition-shadow hover:shadow-md">
