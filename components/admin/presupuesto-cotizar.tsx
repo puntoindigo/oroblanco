@@ -164,7 +164,7 @@ export default function PresupuestoCotizar(props: {
             value={contenedor}
             onChange={(e) => setContenedor(e.target.value)}
             onBlur={() => recalcularSugerida(contenedor)}
-            placeholder="40HC"
+            placeholder="Tipo de contenedor"
           />
           <datalist id="cot-tipos-contenedor">
             {TIPOS_CONTENEDOR.map((t) => (
@@ -211,7 +211,7 @@ export default function PresupuestoCotizar(props: {
               maxLength={500}
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
-              placeholder="Ej: el cliente consiguió otro precio / sin disponibilidad / spam"
+              placeholder="Por qué se descarta"
             />
           </Field>
           <ActionButton size="md" variant="dark" disabled={!!cargando || !motivo.trim()} onClick={() => enviar("descartar")}>

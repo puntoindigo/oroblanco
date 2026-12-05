@@ -199,7 +199,7 @@ export function DarDeAlta({ camiones, choferes }: { camiones: Opcion[]; choferes
               <form onSubmit={crear} className="grid gap-3">
                 <Asignacion camiones={camiones} choferes={choferes} {...sel} onChange={setSel} />
                 <Field label="Nombre (opcional)">
-                  <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={titulo ? `Celular ${titulo}` : "Ej.: Samsung A15 del Scania"} />
+                  <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={titulo ? `Celular ${titulo}` : "Nombre del celular"} />
                 </Field>
                 {error && <FormMessage>{error}</FormMessage>}
                 <ActionButton type="submit" size="md" disabled={ocupado || (!sel.vehiculoId && !sel.empleadoId)}>

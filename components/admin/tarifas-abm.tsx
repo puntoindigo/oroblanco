@@ -118,16 +118,16 @@ export default function TarifasAbm({ tarifas, hoy }: { tarifas: TarifaFila[]; ho
           <form onSubmit={guardar} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Origen" required htmlFor="t-origen">
-                <Input id="t-origen" required maxLength={200} value={form.origen} onChange={(e) => set("origen", e.target.value)} placeholder="Rosario" />
+                <Input id="t-origen" required maxLength={200} value={form.origen} onChange={(e) => set("origen", e.target.value)} placeholder="Origen" />
               </Field>
               <Field label="Destino" required htmlFor="t-destino">
-                <Input id="t-destino" required maxLength={200} value={form.destino} onChange={(e) => set("destino", e.target.value)} placeholder="TPR" />
+                <Input id="t-destino" required maxLength={200} value={form.destino} onChange={(e) => set("destino", e.target.value)} placeholder="Destino" />
               </Field>
               <Field label="Precio" required htmlFor="t-precio">
                 <Input id="t-precio" required type="number" inputMode="decimal" min="0.01" step="0.01" value={form.precio} onChange={(e) => set("precio", e.target.value)} />
               </Field>
               <Field label="Tipo de contenedor" htmlFor="t-cont" hint="Vacío = cualquiera">
-                <Input id="t-cont" list="t-tipos-contenedor" maxLength={20} value={form.tipoContenedor} onChange={(e) => set("tipoContenedor", e.target.value)} placeholder="40HC" />
+                <Input id="t-cont" list="t-tipos-contenedor" maxLength={20} value={form.tipoContenedor} onChange={(e) => set("tipoContenedor", e.target.value)} placeholder="Cualquiera" />
                 <datalist id="t-tipos-contenedor">
                   {TIPOS_CONTENEDOR.map((t) => <option key={t} value={t} />)}
                 </datalist>

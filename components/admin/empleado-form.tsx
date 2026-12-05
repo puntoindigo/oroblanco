@@ -127,13 +127,13 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
       <Panel>
         <FormSection title="Datos personales">
           <Field label="Nombre" required>
-            <Input type="text" value={v.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="José" required />
+            <Input type="text" value={v.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Nombre" required />
           </Field>
           <Field label="Apellido">
-            <Input type="text" value={v.apellido} onChange={(e) => set("apellido", e.target.value)} placeholder="Torres" />
+            <Input type="text" value={v.apellido} onChange={(e) => set("apellido", e.target.value)} placeholder="Apellido" />
           </Field>
           <Field label="CUIL">
-            <Input type="text" value={v.cuit} onChange={(e) => set("cuit", e.target.value)} placeholder="20-12345678-9" />
+            <Input type="text" value={v.cuit} onChange={(e) => set("cuit", e.target.value)} placeholder="CUIL" />
           </Field>
         </FormSection>
 
@@ -156,7 +156,7 @@ export default function EmpleadoForm({ empleadoId, initial, vehiculos = [] }: Pr
               autoCapitalize="none"
               value={v.alias}
               onChange={(e) => set("alias", e.target.value)}
-              placeholder="nombre.apellido.banco"
+              placeholder="Alias"
               className="font-mono"
             />
           </Field>

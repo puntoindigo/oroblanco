@@ -12,7 +12,7 @@ test("el listado muestra el número y el buscador encuentra un viaje por 'V-n' o
   const lista = page.locator("ul.md\\:hidden li, table tbody tr").filter({ visible: true });
   await expect(page.getByText(etiqueta).filter({ visible: true }).first()).toBeVisible();
 
-  const buscar = page.getByPlaceholder(/Buscar: V-12/);
+  const buscar = page.getByLabel("Buscar viaje");
   for (const q of [`V-${v!.numero}`, String(v!.numero)]) {
     await buscar.fill(q);
     await expect(page.getByText(etiqueta).filter({ visible: true }).first()).toBeVisible();

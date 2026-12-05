@@ -104,7 +104,7 @@ export default function UsuariosClient({
               type="email"
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="nuevo@gmail.com"
+              placeholder="Email de la cuenta de Google"
               aria-label="Email de la cuenta de Google"
               onKeyDown={(e) => e.key === "Enter" && addUser()}
             />

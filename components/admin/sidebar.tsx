@@ -204,12 +204,16 @@ export function AdminMobileHeader(user: User) {
   return (
     <div className="sticky top-0 z-30 md:hidden">
       <header className="flex h-14 items-center gap-3 bg-navy px-4">
-        <Link href="/admin" className="flex min-w-0 items-center gap-2" aria-label="Inicio">
+        {/* La marca siempre visible; la sección va como texto secundario (entra en 360px). */}
+        <Link href="/admin" className="flex min-w-0 items-center gap-2" aria-label="Oro Blanco, inicio">
           <OBIsotipo size={26} />
-          <span className="font-heading text-lg font-bold tracking-wide text-white">
-            {current ? current.section.label.toUpperCase() : "ORO BLANCO"}
-          </span>
+          <span className="shrink-0 whitespace-nowrap font-heading text-lg font-bold tracking-wide text-white">ORO BLANCO</span>
         </Link>
+        {current && (
+          <span className="min-w-0 truncate border-l border-white/20 pl-3 text-sm font-medium text-white/70">
+            {current.section.label}
+          </span>
+        )}
         <button
           onClick={() => setMenuOpen((v) => !v)}
           className="ml-auto rounded-full p-1"

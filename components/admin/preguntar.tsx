@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, LoaderCircle, Mic, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDictado } from "@/lib/hooks/useDictado";
+import { AvisoDictado, ControlesDictado, textoEstadoDictado } from "@/components/admin/dictado";
 import { NO_ENTENDI, SUGERENCIAS, type Respuesta } from "@/lib/consulta";
 import { Panel } from "@/components/ui/panel";
 import { ActionLink } from "@/components/ui/action";
@@ -17,7 +18,8 @@ export default function Preguntar() {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [resultado, setResultado] = useState<Resultado | null>(null);
-  const { soportaVoz, escuchando, parcial, alternar } = useDictado();
+  const dictado = useDictado();
+  const { soportaVoz, estado: estadoMic, activo: micActivo, parcial } = dictado;
 
   async function preguntar(t: string) {
     const limpio = t.trim();
@@ -42,11 +44,10 @@ export default function Preguntar() {
   }
 
   function dictar() {
-    if (!escuchando) setError("");
-    alternar({
+    if (!micActivo) setError("");
+    dictado.alternar({
       base: "",
       onTexto: setPregunta,
-      onError: setError,
       onFin: (t) => {
         if (t) void preguntar(t);
       },
@@ -65,9 +66,9 @@ export default function Preguntar() {
         }}
       >
         <Input
-          value={escuchando ? parcial || pregunta : pregunta}
+          value={estadoMic === "escuchando" ? parcial || pregunta : pregunta}
           onChange={(e) => setPregunta(e.target.value)}
-          placeholder={escuchando ? "Te escucho…" : "¿Cuánto facturé este mes?"}
+          placeholder={textoEstadoDictado(estadoMic, "", "Escribí o dictá tu pregunta")}
           aria-label="Pregunta"
           maxLength={500}
           enterKeyHint="search"
@@ -78,20 +79,28 @@ export default function Preguntar() {
             type="button"
             onClick={dictar}
             disabled={cargando}
-            aria-pressed={escuchando}
-            aria-label={escuchando ? "Dejar de escuchar" : "Preguntar por voz"}
+            aria-pressed={micActivo}
+            aria-label={micActivo ? "Apagar el micrófono" : "Preguntar por voz"}
             className={cn(
               "relative flex size-12 shrink-0 items-center justify-center rounded-full transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-oro/40 disabled:opacity-50",
-              escuchando ? "bg-red-500 text-white" : "bg-oro text-navy hover:bg-oro-light active:scale-95"
+              estadoMic === "escuchando"
+                ? "bg-red-500 text-white"
+                : estadoMic === "pidiendo"
+                  ? "bg-oro/60 text-navy"
+                  : "bg-oro text-navy hover:bg-oro-light active:scale-95"
             )}
           >
-            {escuchando && <span className="absolute inset-0 animate-ping rounded-full bg-red-400/40" aria-hidden />}
-            <Mic className="relative size-6" aria-hidden />
+            {estadoMic === "escuchando" && <span className="absolute inset-0 animate-ping rounded-full bg-red-400/40" aria-hidden />}
+            {estadoMic === "pidiendo" ? (
+              <LoaderCircle className="relative size-6 animate-spin" aria-hidden />
+            ) : (
+              <Mic className="relative size-6" aria-hidden />
+            )}
           </button>
         )}
         <button
           type="submit"
-          disabled={!pregunta.trim() || cargando || escuchando}
+          disabled={!pregunta.trim() || cargando || micActivo}
           aria-label="Preguntar"
           className="flex size-12 shrink-0 items-center justify-center rounded-full bg-navy text-white transition-colors hover:bg-navy-light disabled:opacity-50"
         >
@@ -99,6 +108,15 @@ export default function Preguntar() {
         </button>
       </form>
 
+      {micActivo && (
+        <div className="space-y-2">
+          <p className="text-sm text-acero" aria-live="polite">
+            {textoEstadoDictado(estadoMic, parcial, "")}
+          </p>
+          <ControlesDictado estado={estadoMic} onDetener={dictado.detener} onCancelar={dictado.cancelar} />
+        </div>
+      )}
+      <AvisoDictado error={dictado.error} onCerrar={dictado.limpiarError} />
       {error && <FormMessage>{error}</FormMessage>}
 
       {resultado && (

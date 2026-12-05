@@ -171,7 +171,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-heading text-3xl font-bold leading-none tracking-tight">Nuevo viaje</span>
-          <span className="mt-1 block text-sm text-white/65">Decilo como en WhatsApp: «3 fletes a Córdoba, 1.400.000 cada uno»</span>
+          <span className="mt-1 block text-sm text-white/65">Dictá o pegá el pedido</span>
         </span>
         <ChevronRight className="size-6 shrink-0 text-oro" aria-hidden />
       </Link>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, Copy, LoaderCircle, MessageCircle, Mic, Minus, Plus, Sparkles, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDictado } from "@/lib/hooks/useDictado";
+import { AvisoDictado, ControlesDictado, textoEstadoDictado } from "@/components/admin/dictado";
 import { TIPOS_CARGA, TIPOS_CONTENEDOR } from "@/lib/constants";
 import {
   camposFaltantes,
@@ -58,7 +59,8 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   const [borradores, setBorradores] = useState<BorradorUI[]>([]);
   const [abierto, setAbierto] = useState<{ k: number; campo: Campo } | null>(null);
   const [creados, setCreados] = useState<Creado[]>([]);
-  const { soportaVoz, escuchando, parcial, alternar } = useDictado();
+  const dictado = useDictado();
+  const { soportaVoz, estado: estadoMic, activo: micActivo, parcial } = dictado;
 
   async function interpretar(t: string) {
     const limpio = t.trim();
@@ -93,11 +95,10 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   }
 
   function dictar() {
-    if (!escuchando) setError("");
-    alternar({
+    if (!micActivo) setError("");
+    dictado.alternar({
       base: texto,
       onTexto: setTexto,
-      onError: setError,
       // Al terminar de hablar, interpreta solo: un toque menos.
       onFin: (t) => {
         if (t) void interpretar(t);
@@ -178,37 +179,48 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   if (fase === "entrada") {
     return (
       <div className="space-y-4">
-        {soportaVoz && (
+        {soportaVoz ? (
           <div className="flex flex-col items-center gap-3 py-4">
             <button
               type="button"
               onClick={dictar}
               disabled={cargando}
-              aria-pressed={escuchando}
-              aria-label={escuchando ? "Dejar de escuchar" : "Dictar el viaje"}
+              aria-pressed={micActivo}
+              aria-label={micActivo ? "Apagar el micrófono" : "Dictar el viaje"}
               className={cn(
                 "relative flex size-28 items-center justify-center rounded-full shadow-lg transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-oro/40 disabled:opacity-50",
-                escuchando ? "scale-105 bg-red-500 text-white" : "bg-oro text-navy hover:bg-oro-light active:scale-95"
+                estadoMic === "escuchando"
+                  ? "scale-105 bg-red-500 text-white"
+                  : estadoMic === "pidiendo"
+                    ? "bg-oro/60 text-navy"
+                    : "bg-oro text-navy hover:bg-oro-light active:scale-95"
               )}
             >
-              {escuchando && <span className="absolute inset-0 animate-ping rounded-full bg-red-400/40" aria-hidden />}
-              <Mic className="relative size-12" aria-hidden />
+              {estadoMic === "escuchando" && <span className="absolute inset-0 animate-ping rounded-full bg-red-400/40" aria-hidden />}
+              {estadoMic === "pidiendo" ? (
+                <LoaderCircle className="relative size-12 animate-spin" aria-hidden />
+              ) : (
+                <Mic className="relative size-12" aria-hidden />
+              )}
             </button>
-            <p className="text-sm text-acero" aria-live="polite">
-              {escuchando ? parcial || "Te escucho…" : "Tocá y decí el viaje"}
+            <p className="min-h-5 text-center text-sm text-acero" aria-live="polite">
+              {textoEstadoDictado(estadoMic, parcial, "Tocá el micrófono y decí el viaje")}
             </p>
+            <ControlesDictado estado={estadoMic} onDetener={dictado.detener} onCancelar={dictado.cancelar} />
           </div>
+        ) : (
+          <p className="text-sm text-acero">Para dictar, usá el micrófono del teclado del celular.</p>
         )}
 
-        <Field
-          label={soportaVoz ? "O pegá el mensaje" : "Pegá o escribí el mensaje"}
-          hint='Ej: "3 Fc de Flete a Córdoba 1.400.000 cada viaje" o "Tres viajes a Río Segundo para el CUIT 23-35250140-9, un millón cuatrocientos más IVA, mañana, Torres".'
-        >
+        <AvisoDictado error={dictado.error} onCerrar={dictado.limpiarError} />
+
+        <Field label={soportaVoz ? "O pegá el mensaje" : "Pegá o escribí el mensaje"}>
           <Textarea
             rows={4}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder="3 viajes a Córdoba 1.400.000 + IVA cada uno, mañana, Torres"
+            placeholder="Dictá o pegá el pedido"
+            aria-label="Pedido de viaje"
             maxLength={2000}
             className="text-base"
           />
@@ -220,7 +232,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
           variant="dark"
           size="md"
           className="h-12 w-full text-base"
-          disabled={!texto.trim() || cargando || escuchando}
+          disabled={!texto.trim() || cargando || micActivo}
           onClick={() => interpretar(texto)}
         >
           {cargando ? <LoaderCircle className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
@@ -531,7 +543,7 @@ function Editor({
           <Field label="Localidad">
             <Input
               defaultValue={loc ?? ""}
-              placeholder={esOrigen ? "Rosario" : "Río Segundo"}
+              placeholder="Localidad"
               onBlur={(e) => {
                 const v = e.target.value.trim() || null;
                 if (v !== loc) onCambiar(esOrigen ? { origenLocalidad: v } : { destinoLocalidad: v });
@@ -573,7 +585,7 @@ function Editor({
             <Input
               inputMode="decimal"
               value={precioStr}
-              placeholder="1.400.000"
+              placeholder="Precio"
               className="pl-7 tabular-nums"
               aria-label="Precio por viaje"
               onChange={(e) => setPrecioStr(e.target.value)}
@@ -654,7 +666,7 @@ function Editor({
             <Input
               list="vr-tipos-contenedor"
               defaultValue={b.tipoContenedor ?? ""}
-              placeholder="40HC"
+              placeholder="Tipo de contenedor"
               onBlur={(e) => {
                 const v = e.target.value.trim().toUpperCase() || null;
                 if (v !== b.tipoContenedor) onCambiar({ tipoContenedor: v });
@@ -670,7 +682,7 @@ function Editor({
             <Field label="Nro. contenedor">
               <Input
                 defaultValue={b.contenedorNum ?? ""}
-                placeholder="MSKU1234567"
+                placeholder="Número de contenedor"
                 onBlur={(e) => onCambiar({ contenedorNum: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") || null })}
               />
             </Field>

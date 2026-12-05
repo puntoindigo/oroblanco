@@ -430,8 +430,8 @@ function Confirmacion({
                 </select>
               </label>
               {campo("fecha", "Fecha", { type: "date" })}
-              {campo("puntoVenta", "Punto de venta", { inputMode: "numeric", placeholder: "0001" })}
-              {campo("numero", "Número", { inputMode: "numeric", placeholder: "00000169" })}
+              {campo("puntoVenta", "Punto de venta", { inputMode: "numeric", placeholder: "Punto de venta" })}
+              {campo("numero", "Número", { inputMode: "numeric", placeholder: "Número de factura" })}
               <div className="col-span-2">{campo("razonSocial", "Cliente")}</div>
               <div className="col-span-2">{campo("cuit", "CUIT cliente", { inputMode: "numeric" })}</div>
               {campo("montoNeto", "Neto", { inputMode: "decimal" })}

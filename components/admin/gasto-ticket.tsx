@@ -201,7 +201,7 @@ export default function GastoTicket({ vehiculos, onGuardado }: { vehiculos: Vehi
             <summary className="cursor-pointer text-xs font-medium text-acero">Proveedor y comprobante</summary>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <Field label="CUIT proveedor">
-                <Input inputMode="numeric" value={borrador.proveedorCuit} onChange={set("proveedorCuit")} placeholder="30-12345678-9" />
+                <Input inputMode="numeric" value={borrador.proveedorCuit} onChange={set("proveedorCuit")} placeholder="CUIT" />
               </Field>
               <Field label="Nº comprobante">
                 <Input value={borrador.nroComprobante} onChange={set("nroComprobante")} maxLength={100} />

@@ -86,7 +86,7 @@ export default function PresupuestoForm() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field label="Nombre *" name="nombre" required placeholder="Tu nombre completo" />
         <Field label="Empresa" name="empresa" placeholder="Nombre de tu empresa (opcional)" />
-        <Field label="Teléfono *" name="telefono" required placeholder="Ej: 341 555-0000" type="tel" />
+        <Field label="Teléfono *" name="telefono" required placeholder="Código de área y número" type="tel" />
         <Field label="Email *" name="email" required placeholder="tu@email.com" type="email" />
         <Field label="Origen *" name="origen" required placeholder="Ciudad de origen" />
         <Field label="Destino *" name="destino" required placeholder="Ciudad de destino" />
@@ -116,7 +116,7 @@ export default function PresupuestoForm() {
         <Field
           label="Peso aproximado"
           name="peso"
-          placeholder="Ej: 5 tn, 500 kg"
+          placeholder="Peso aproximado"
         />
 
         <div className="flex flex-col gap-1.5">
