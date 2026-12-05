@@ -2,28 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { NAV_SHORTCUTS } from "@/lib/admin-nav";
 
 // ── Section key map ─────────────────────────────────────────────────────────
-// Mantener en sincronía con `key` de lib/admin-nav.ts (sidebar y ayuda).
-export const SECTION_KEYS: Record<string, string> = {
-  r: "/admin/presupuestos",
-  v: "/admin/viajes",
-  c: "/admin/clientes",
-  f: "/admin/facturas",
-  e: "/admin/empleados",
-  g: "/admin/gastos",
-  p: "/admin/pagos",
-  u: "/admin/usuarios",
-  d: "/admin/documentos",
-  i: "/admin/eirs",
-  w: "/admin/pesadas",
-  o: "/admin/operaciones",
-  a: "/admin/vencimientos",
-  q: "/admin/vehiculos",
-  m: "/admin/mantenimiento",
-  l: "/admin/liquidaciones",
-  h: "/admin",
-};
+// Sale del menú (lib/admin-nav.ts): la letra de cada ítem es su atajo. No editar acá.
+export const SECTION_KEYS: Record<string, string> = NAV_SHORTCUTS;
 
 // ── Context shared between the global hook and list components ───────────────
 interface AdminKeyboardCtx {
