@@ -232,7 +232,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
           variant="dark"
           size="md"
           className="h-12 w-full text-base"
-          disabled={!texto.trim() || cargando || escuchando}
+          disabled={!texto.trim() || cargando || micActivo}
           onClick={() => interpretar(texto)}
         >
           {cargando ? <LoaderCircle className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
@@ -543,7 +543,7 @@ function Editor({
           <Field label="Localidad">
             <Input
               defaultValue={loc ?? ""}
-              placeholder={esOrigen ? "Rosario" : "Río Segundo"}
+              placeholder="Localidad"
               onBlur={(e) => {
                 const v = e.target.value.trim() || null;
                 if (v !== loc) onCambiar(esOrigen ? { origenLocalidad: v } : { destinoLocalidad: v });
@@ -585,7 +585,7 @@ function Editor({
             <Input
               inputMode="decimal"
               value={precioStr}
-              placeholder="1.400.000"
+              placeholder="Precio"
               className="pl-7 tabular-nums"
               aria-label="Precio por viaje"
               onChange={(e) => setPrecioStr(e.target.value)}
@@ -666,7 +666,7 @@ function Editor({
             <Input
               list="vr-tipos-contenedor"
               defaultValue={b.tipoContenedor ?? ""}
-              placeholder="40HC"
+              placeholder="Tipo de contenedor"
               onBlur={(e) => {
                 const v = e.target.value.trim().toUpperCase() || null;
                 if (v !== b.tipoContenedor) onCambiar({ tipoContenedor: v });
@@ -682,7 +682,7 @@ function Editor({
             <Field label="Nro. contenedor">
               <Input
                 defaultValue={b.contenedorNum ?? ""}
-                placeholder="MSKU1234567"
+                placeholder="Número de contenedor"
                 onBlur={(e) => onCambiar({ contenedorNum: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") || null })}
               />
             </Field>

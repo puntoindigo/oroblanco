@@ -132,7 +132,7 @@ export default function ViajesTable({
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar: V-12, cliente o destino"
+          placeholder="Buscar por número, cliente o destino"
           className="h-10 pl-8"
         />
       </label>

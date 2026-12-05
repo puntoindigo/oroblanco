@@ -228,7 +228,7 @@ export function EirForm({
         </FormSection>
 
         <FormSection title="Contenedor" columns={3}>
-          {campo("contenedorNum", "Contenedor", { required: true, placeholder: "MSKU1234567", className: "font-mono" })}
+          {campo("contenedorNum", "Contenedor", { required: true, placeholder: "Número de contenedor", className: "font-mono" })}
           {campo("tipoContenedor", "Tipo", { list: "eir-tipos" })}
           {campo("armador", "Armador", { list: "eir-armadores" })}
           {campo("tara", "Tara (kg)", { inputMode: "decimal" })}

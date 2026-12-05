@@ -78,7 +78,7 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
             <Input
               value={form.patente}
               onChange={(e) => setForm({ ...form, patente: e.target.value.toUpperCase() })}
-              required placeholder="ABC123"
+              required placeholder="Patente"
               className="font-mono uppercase"
             />
           </Field>
@@ -91,28 +91,28 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
             <Input
               value={form.marca}
               onChange={(e) => setForm({ ...form, marca: e.target.value })}
-              required placeholder="Mercedes-Benz"
+              required placeholder="Marca"
             />
           </Field>
           <Field label="Modelo" required>
             <Input
               value={form.modelo}
               onChange={(e) => setForm({ ...form, modelo: e.target.value })}
-              required placeholder="Atego 1726"
+              required placeholder="Modelo"
             />
           </Field>
           <Field label="Año">
             <Input
               value={form.anio}
               onChange={(e) => setForm({ ...form, anio: e.target.value })}
-              type="number" inputMode="numeric" placeholder="2020" min={1980} max={2030}
+              type="number" inputMode="numeric" placeholder="Año" min={1980} max={2030}
             />
           </Field>
           <Field label="Km actual (odómetro)">
             <Input
               value={form.kmActual}
               onChange={(e) => setForm({ ...form, kmActual: e.target.value.replace(/\D/g, "") })}
-              inputMode="numeric" placeholder="120000"
+              inputMode="numeric" placeholder="Kilómetros"
             />
           </Field>
           {isEdit && (
@@ -153,7 +153,7 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
             <Input
               value={form.ciaSeguro}
               onChange={(e) => setForm({ ...form, ciaSeguro: e.target.value })}
-              placeholder="Federación Patronal"
+              placeholder="Aseguradora"
             />
           </Field>
           <Field label="Tag TelePASE">
@@ -170,14 +170,14 @@ export default function VehiculoForm({ vehiculo, companiaPoliza }: { vehiculo?: 
             <Input
               value={form.motor}
               onChange={(e) => setForm({ ...form, motor: e.target.value })}
-              placeholder="Motor..."
+              placeholder="Número de motor"
             />
           </Field>
           <Field label="Nro. chasis">
             <Input
               value={form.chasis}
               onChange={(e) => setForm({ ...form, chasis: e.target.value })}
-              placeholder="Chasis..."
+              placeholder="Número de chasis"
             />
           </Field>
         </FormSection>

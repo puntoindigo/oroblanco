@@ -234,9 +234,9 @@ export default function ViajeForm({
               options={TIPOS_CARGA.map((t) => ({ value: t, label: t }))}
             />
 
-            <TextField label="Nro. remito" name="nroRemito" placeholder="R-0001-00000123" defaultValue={viaje?.nroRemito ?? ""} />
-            <TextField label="Peso VGM (tn)" name="pesoVgm" type="number" placeholder="Ej: 22.5" defaultValue={viaje?.pesoVgm?.toString() ?? ""} />
-            <TextField label="Tara (tn)" name="tara" type="number" placeholder="Ej: 7.0" defaultValue={viaje?.tara?.toString() ?? ""} />
+            <TextField label="Nro. remito" name="nroRemito" placeholder="Número de remito" defaultValue={viaje?.nroRemito ?? ""} />
+            <TextField label="Peso VGM (tn)" name="pesoVgm" type="number" placeholder="Toneladas" defaultValue={viaje?.pesoVgm?.toString() ?? ""} />
+            <TextField label="Tara (tn)" name="tara" type="number" placeholder="Toneladas" defaultValue={viaje?.tara?.toString() ?? ""} />
 
             {/* Precio con formato pesos es-AR */}
             <Field label="Precio (ARS)">
@@ -245,7 +245,7 @@ export default function ViajeForm({
                 <Input
                   type="text"
                   inputMode="decimal"
-                  placeholder="Ej: 450.000"
+                  placeholder="Precio"
                   value={precioStr}
                   onChange={(e) => setPrecioStr(e.target.value)}
                   onBlur={() => {
@@ -268,12 +268,12 @@ export default function ViajeForm({
 
           {/* Contenedor / puerto */}
           <FormSection title="Contenedor / puerto">
-            <TextField label="Nro. contenedor" name="contenedorNum" placeholder="MSKU1234567" defaultValue={viaje?.contenedorNum ?? ""} />
-            <TextField label="Tipo contenedor" name="tipoContenedor" placeholder="40HC" list="tipos-contenedor" defaultValue={viaje?.tipoContenedor ?? ""} />
+            <TextField label="Nro. contenedor" name="contenedorNum" placeholder="Número de contenedor" defaultValue={viaje?.contenedorNum ?? ""} />
+            <TextField label="Tipo contenedor" name="tipoContenedor" placeholder="Tipo de contenedor" list="tipos-contenedor" defaultValue={viaje?.tipoContenedor ?? ""} />
             <TextField label="Booking" name="booking" defaultValue={viaje?.booking ?? ""} />
-            <TextField label="Armador" name="armador" placeholder="MAERSK" list="armadores" defaultValue={viaje?.armador ?? ""} />
-            <TextField label="Buque" name="buque" placeholder="MSC RUTH F" defaultValue={viaje?.buque ?? ""} />
-            <TextField label="Viaje (voyage)" name="voyageNum" placeholder="LP649R" defaultValue={viaje?.voyageNum ?? ""} />
+            <TextField label="Armador" name="armador" placeholder="Armador" list="armadores" defaultValue={viaje?.armador ?? ""} />
+            <TextField label="Buque" name="buque" placeholder="Buque" defaultValue={viaje?.buque ?? ""} />
+            <TextField label="Viaje (voyage)" name="voyageNum" placeholder="Número de viaje del buque" defaultValue={viaje?.voyageNum ?? ""} />
             <datalist id="tipos-contenedor">
               {TIPOS_CONTENEDOR.map((t) => <option key={t} value={t} />)}
             </datalist>

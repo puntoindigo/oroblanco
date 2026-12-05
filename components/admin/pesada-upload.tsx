@@ -211,7 +211,7 @@ export function PesadaForm({
         </FormSection>
 
         <FormSection title="Contenedor, camión y viaje" columns={3}>
-          {campo("contenedorNum", "Contenedor", { placeholder: "MSKU1234567", className: "font-mono" })}
+          {campo("contenedorNum", "Contenedor", { placeholder: "Número de contenedor", className: "font-mono" })}
           {campo("camionPatente", "Patente camión")}
           {vehiculos && (
             <Field label="Camión vinculado">

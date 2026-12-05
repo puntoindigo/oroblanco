@@ -129,7 +129,7 @@ export default function PagosPage() {
           <input
             value={factInput}
             onChange={(e) => setFactInput(e.target.value)}
-            placeholder="164, 165, 166"
+            placeholder="Números de factura"
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#C9A84C] transition-colors"
           />
         </div>

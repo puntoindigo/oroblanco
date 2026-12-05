@@ -62,7 +62,7 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteData }) {
         <FormSection title="Datos del cliente" description="Razón social, contacto y condición frente al IVA.">
           {(!isEdit || !empresa.trim()) && (
             <Field label="Nombre" required span="full">
-              <Input name="nombre" required defaultValue={cliente?.nombre} placeholder="Juan García" />
+              <Input name="nombre" required defaultValue={cliente?.nombre} placeholder="Nombre y apellido" />
             </Field>
           )}
 
@@ -72,16 +72,16 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteData }) {
 
           {isEdit && empresa.trim() && (
             <Field label="Nombre del contacto" span="full">
-              <Input name="nombre" defaultValue={cliente?.nombre} placeholder="Juan García" />
+              <Input name="nombre" defaultValue={cliente?.nombre} placeholder="Nombre y apellido" />
             </Field>
           )}
 
           <Field label="Teléfono">
-            <Input name="tel" type="tel" defaultValue={cliente?.tel ?? ""} placeholder="341 555-0000" />
+            <Input name="tel" type="tel" defaultValue={cliente?.tel ?? ""} placeholder="Teléfono" />
           </Field>
 
           <Field label="CUIT">
-            <Input name="cuit" defaultValue={cliente?.cuit ?? ""} placeholder="20-12345678-9" />
+            <Input name="cuit" defaultValue={cliente?.cuit ?? ""} placeholder="CUIT" />
           </Field>
 
           <Field label="Condición IVA">
@@ -95,7 +95,7 @@ export default function ClienteForm({ cliente }: { cliente?: ClienteData }) {
           </Field>
 
           <Field label="Email" span="full">
-            <Input name="email" type="email" defaultValue={cliente?.email ?? ""} placeholder="contacto@empresa.com" />
+            <Input name="email" type="email" defaultValue={cliente?.email ?? ""} placeholder="Email" />
           </Field>
         </FormSection>
 

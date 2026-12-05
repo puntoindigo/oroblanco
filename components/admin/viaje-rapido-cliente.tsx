@@ -287,7 +287,7 @@ function NuevoClienteInline({
           if (digitosCuit(e.target.value).length === 11) nombreRef.current?.focus();
         }}
         inputMode="numeric"
-        placeholder="CUIT (opcional) 30-12345678-9"
+        placeholder="CUIT (opcional)"
         aria-label="CUIT"
         aria-invalid={!!errorCuit}
         autoFocus={!cuitInicial}
