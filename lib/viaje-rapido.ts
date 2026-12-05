@@ -113,6 +113,15 @@ export function hoyArgentina(ahora: Date = new Date()): string {
   }).format(ahora);
 }
 
+/** true si `s` es AAAA-MM-DD y esa fecha existe ("2026-13-01" y "2026-02-30" no). */
+export function fechaISOValida(s: string | null | undefined): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? "");
+  if (!m) return false;
+  const [y, mes, d] = [+m[1], +m[2], +m[3]];
+  const f = new Date(Date.UTC(y, mes - 1, d));
+  return f.getUTCFullYear() === y && f.getUTCMonth() === mes - 1 && f.getUTCDate() === d;
+}
+
 function sumarDias(iso: string, dias: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);
@@ -808,7 +817,7 @@ export function borradoresDesdeIA(j: Record<string, unknown>, cat: Catalogo, bas
     }
 
     const f = strIA(v.fecha, 10);
-    b.fecha = f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f >= sumarDias(hoy, -400) ? f : null;
+    b.fecha = f && fechaISOValida(f) && f >= sumarDias(hoy, -400) ? f : null;
     const precio = numIA(v.precio);
     if (precio !== null && precio >= 1000 && precio < 1e10) {
       b.precio = Math.round(precio * 100) / 100;

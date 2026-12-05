@@ -8,6 +8,7 @@ import { TIPOS_CARGA } from "./constants";
 import {
   aplicarDefaults,
   borradoresDesdeIA,
+  fechaISOValida,
   formatearCuit,
   hoyArgentina,
   interpretarHeuristico,
@@ -201,7 +202,7 @@ export async function crearDesdeBorradores(body: unknown): Promise<Creado[]> {
     if (!destino || !PROVINCIAS_VALIDAS.includes(destino)) throw new ErrorValidacion(`Falta la provincia de destino${n}`);
 
     const fecha = texto(b.fecha, "Fecha", 10);
-    if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new ErrorValidacion(`Fecha inválida${n}`);
+    if (fecha && !fechaISOValida(fecha)) throw new ErrorValidacion(`Fecha inválida${n}`);
 
     let precio: number | null = null;
     if (b.precio !== undefined && b.precio !== null && b.precio !== "") {

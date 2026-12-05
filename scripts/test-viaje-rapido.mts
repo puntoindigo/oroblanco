@@ -12,6 +12,7 @@ import {
   extraerLugares,
   extraerMonto,
   extraerTipoContenedor,
+  fechaISOValida,
   formatearCuit,
   interpretarHeuristico,
   lugarDe,
@@ -214,6 +215,17 @@ igual(
   "Origen: Rosario\nDestino: Río Segundo\nPedido: «3 viajes»",
   "notas con localidades y pedido"
 );
+
+// ── Fecha AAAA-MM-DD que exista (el alta devolvía 500 con mes 13 y corría 30/02 a marzo)
+ok(fechaISOValida("2026-12-05"), "fecha normal válida");
+ok(fechaISOValida("2028-02-29"), "29/02 de año bisiesto válida");
+ok(!fechaISOValida("2026-02-29"), "29/02 de año no bisiesto inválida");
+ok(!fechaISOValida("2026-13-01"), "mes 13 inválido");
+ok(!fechaISOValida("2026-02-30"), "30/02 inválido");
+ok(!fechaISOValida("2026-00-10"), "mes 0 inválido");
+ok(!fechaISOValida("2026-04-31"), "31/04 inválido");
+ok(!fechaISOValida("05/12/2026"), "otro formato inválido");
+ok(!fechaISOValida(""), "vacío inválido");
 
 console.log(fallas ? `\n${fallas} FALLAS` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);
