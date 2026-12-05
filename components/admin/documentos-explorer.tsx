@@ -48,6 +48,7 @@ const SINONIMOS: Record<string, string> = {
   dni: "dni documento identidad",
   alta_temprana: "alta temprana arca",
   seguro_vida: "seguro vida",
+  seguro_ap: "ap accidentes personales seguro chofer",
   matafuego: "matafuego extintor",
 };
 

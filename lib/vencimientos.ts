@@ -26,6 +26,8 @@ export const TIPOS_DOCUMENTO: Record<string, TipoDocumento> = {
   psicoaptitud: { label: "Psicoaptitud", aplica: "chofer", alertaDias: 60 },
   libreta_sanitaria: { label: "Libreta sanitaria", aplica: "chofer", alertaDias: 60 },
   seguro_vida: { label: "Seguro de vida", aplica: "chofer", alertaDias: 30 },
+  // Accidentes personales: póliza propia del chofer o nómina de la empresa que lo nombra (ver lib/seguros.ts).
+  seguro_ap: { label: "Seguro de accidentes personales (AP)", aplica: "chofer", alertaDias: 30 },
   credencial_tpr: { label: "Credencial TPR", aplica: "ambos", alertaDias: 30 },
   recibo_sueldo: { label: "Recibo sueldo", aplica: "chofer", alertaDias: null },
   gasto_combustible: { label: "Combustible", aplica: "vehiculo", alertaDias: null },

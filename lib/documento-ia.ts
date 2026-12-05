@@ -23,6 +23,7 @@ const DESCRIPCIONES: Record<string, string> = {
   psicoaptitud: "certificado de psicoaptitud / psicofísico de un chofer",
   libreta_sanitaria: "libreta sanitaria",
   seguro_vida: "seguro de vida obligatorio de empleados",
+  seguro_ap: "seguro de accidentes personales (AP) de choferes: póliza, certificado o nómina de asegurados",
   credencial_tpr: "credencial o permiso de ingreso a la terminal TPR",
   recibo_sueldo: "recibo de sueldo de un empleado",
   gasto_combustible: "ticket o factura de combustible",

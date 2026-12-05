@@ -103,7 +103,7 @@ function itemF931(docs: (DocVto & { fecha: Date | null })[], ahora: Date): ItemV
 }
 
 /** ¿La nómina / certificado de ART menciona a este empleado (por CUIL o por apellido + nombre)? */
-function artCubre(texto: string | null, e: { nombre: string; apellido: string | null; cuit: string | null }): boolean {
+export function artCubre(texto: string | null, e: { nombre: string; apellido: string | null; cuit: string | null }): boolean {
   if (!texto) return false;
   const cuil = (e.cuit ?? "").replace(/\D/g, "");
   if (cuil.length >= 8 && texto.replace(/\D/g, " ").split(" ").some((n) => n === cuil || (cuil.length === 11 && n === cuil.slice(2, 10)))) return true;
