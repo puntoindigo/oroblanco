@@ -16,7 +16,7 @@ import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/
 
 type Factura = {
   id: string; movimiento: string; tipo: string; puntoVenta: string; numero: string;
-  fecha: string; cuit: string; razonSocial: string; montoNeto: number; iva: number; total: number;
+  fecha: string; cuit: string; razonSocial: string; nombreCliente?: string | null; montoNeto: number; iva: number; total: number;
   viajeId: string | null;
   estado?: string;
   cae?: string | null;
@@ -298,7 +298,7 @@ export default function FacturasPage({
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="text-xs text-navy font-medium">{f.razonSocial}</div>
+                      <div className="text-xs text-navy font-medium">{f.nombreCliente ?? f.razonSocial}</div>
                       <div className="text-xs text-acero">{f.cuit}</div>
                     </td>
                     <td className="px-4 py-3 text-xs text-right text-acero">

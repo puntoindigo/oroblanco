@@ -38,3 +38,18 @@ export function clientePorCuit(cuit: string) {
   const d = digitosCuit(cuit);
   return prisma.cliente.findFirst({ where: { cuit: { in: [d, formatearCuit(d)] } }, orderBy: { createdAt: "asc" } });
 }
+
+/**
+ * Si el cliente tiene nombre de empresa (o de fantasía), sus viajes lo muestran a él y no al contacto:
+ * se copia a `empresa` y `cliente` de cada viaje vinculado (texto que usan listados, exportes y reportes).
+ */
+export async function sincronizarNombreViajes(clienteId: string) {
+  const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { empresa: true } });
+  const empresa = c?.empresa?.trim();
+  if (!empresa) return 0;
+  const r = await prisma.viaje.updateMany({
+    where: { clienteId, OR: [{ empresa: { not: empresa } }, { empresa: null }, { cliente: { not: empresa } }] },
+    data: { empresa, cliente: empresa },
+  });
+  return r.count;
+}

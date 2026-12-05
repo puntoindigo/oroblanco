@@ -31,7 +31,10 @@ export async function GET(req: NextRequest) {
     orderBy: { fecha: "desc" },
   });
 
-  return NextResponse.json(facturas);
+  // Nombre a mostrar: el de la empresa/fantasía del cliente con ese CUIT (la razón social queda para lo fiscal).
+  const clientes = await prisma.cliente.findMany({ where: { cuit: { not: null }, empresa: { not: null } }, select: { cuit: true, empresa: true } });
+  const porCuit = new Map(clientes.filter((c) => c.empresa?.trim()).map((c) => [soloDigitosCuit(c.cuit!), c.empresa!.trim()]));
+  return NextResponse.json(facturas.map((f) => ({ ...f, nombreCliente: porCuit.get(soloDigitosCuit(f.cuit)) ?? null })));
 }
 
 export async function POST(req: NextRequest) {

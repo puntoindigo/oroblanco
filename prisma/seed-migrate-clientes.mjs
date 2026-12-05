@@ -152,6 +152,23 @@ async function crearViajesDesdeFacturas() {
   }
 }
 
+// ── fase 4: clientes con nombre de empresa/fantasía → ese nombre en sus viajes ──
+
+async function nombreDeEmpresaEnViajes() {
+  const clientes = await prisma.cliente.findMany({ where: { empresa: { not: null } }, select: { id: true, empresa: true } });
+  let total = 0;
+  for (const c of clientes) {
+    const empresa = c.empresa?.trim();
+    if (!empresa) continue;
+    const r = await prisma.viaje.updateMany({
+      where: { clienteId: c.id, OR: [{ empresa: { not: empresa } }, { empresa: null }, { cliente: { not: empresa } }] },
+      data: { empresa, cliente: empresa },
+    });
+    total += r.count;
+  }
+  if (total) console.log(`[fase4] ${total} viaje(s) pasaron a mostrar el nombre de la empresa del cliente.`);
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -161,6 +178,7 @@ async function main() {
   // cada factura sin viaje, con el total con IVA como precio. Ensuciaba Viajes/Por facturar/rentabilidad.
   // Las facturas sin viaje quedan así hasta que el dueño cargue el viaje real (o el script importar-reales).
   if (process.env.SEED_FASE3_VIAJES_PLACEHOLDER === "1") await crearViajesDesdeFacturas();
+  await nombreDeEmpresaEnViajes();
 
   const totalClientes = await prisma.cliente.count();
   const totalViajes = await prisma.viaje.count();

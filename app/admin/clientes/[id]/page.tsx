@@ -57,7 +57,6 @@ export default async function ClienteDetailPage({
     <PageContainer>
       <PageHeader
         title={cliente.empresa?.trim() || cliente.nombre}
-        description={cliente.empresa ? cliente.nombre : undefined}
         actions={
           <>
             <ActionLink href={`/admin/cuenta-corriente/${id}`} variant="secondary">

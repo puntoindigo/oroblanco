@@ -236,8 +236,8 @@ export function ClienteSelectorRapido({
               className="flex min-h-11 w-full flex-col justify-center border-b border-navy/5 px-3 py-1.5 text-left hover:bg-blanco"
             >
               <span className="text-sm font-medium text-navy">{nombreDeCliente(c)}</span>
-              {(c.empresa || c.cuit) && (
-                <span className="text-xs text-acero">{[c.empresa ? c.nombre : null, c.cuit ? formatearCuit(c.cuit) : null].filter(Boolean).join(" · ")}</span>
+              {c.cuit && (
+                <span className="text-xs text-acero">{formatearCuit(c.cuit)}</span>
               )}
             </button>
           </li>

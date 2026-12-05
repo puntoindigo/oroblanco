@@ -84,7 +84,6 @@ export default async function CotizacionPage({ params }: { params: Promise<{ id:
           <p className="text-base font-semibold">
             {p.clienteRel ? clienteLabel(p.clienteRel) : clienteLabel({ nombre: p.cliente, empresa: p.empresa })}
           </p>
-          {p.empresa && <p className="text-sm text-acero">At. {p.cliente}</p>}
           {p.clienteRel?.cuit && <p className="text-sm text-acero">CUIT {p.clienteRel.cuit}</p>}
         </section>
 

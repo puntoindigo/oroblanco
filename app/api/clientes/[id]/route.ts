@@ -1,3 +1,4 @@
+import { sincronizarNombreViajes } from "@/lib/clientes";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -47,6 +48,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       notas: body.notas || null,
     },
   });
+  await sincronizarNombreViajes(id);
   return NextResponse.json(cliente);
 }
 
