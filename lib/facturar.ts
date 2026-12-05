@@ -1,0 +1,152 @@
+// "Por facturar": consultas y guardado (solo servidor, usa Prisma). La lógica pura está en
+// lib/facturar-calculo.ts (agrupado, IVA, textos) y lib/facturar-arca.ts (nombre de archivo, lectura IA).
+import type { EstadoViaje } from "@prisma/client";
+import { prisma } from "./prisma";
+import { visionIA } from "./eir";
+import { IA_SITE_ID } from "./ia";
+import { soloDigitosCuit } from "./comprobantes-arca";
+import type { ViajeFacturable } from "./facturar-calculo";
+import { parsearLecturaFactura, PROMPT_FACTURA, type BorradorFactura, type LecturaFactura } from "./facturar-arca";
+
+/**
+ * Regla de "por facturar":
+ * - Viaje realizado = EIR_RECIBIDO (mismo criterio que la alerta "Sin facturar" del inicio y las liquidaciones).
+ * - Sin factura EMITIDA vinculada, ni por Factura.viajeId ni por el puente FacturaViaje.
+ * - Con `incluirOtros`: también PENDIENTE / EN_CURSO / EN_TPR con fecha ya pasada (fletes sin EIR que nadie
+ *   cerró) y FACTURADO sin factura cargada (marcados a mano, falta adjuntar el comprobante).
+ * Nunca PRESUPUESTO, CANCELADO ni COBRADO.
+ */
+export async function viajesPorFacturar(incluirOtros = false, ahora = new Date()): Promise<ViajeFacturable[]> {
+  const sinFactura = {
+    facturas: { none: { movimiento: "emitida" } },
+    facturasViaje: { none: { factura: { movimiento: "emitida" } } },
+  };
+  const otros = incluirOtros
+    ? [
+        { estado: { in: ["PENDIENTE", "EN_CURSO", "EN_TPR"] as EstadoViaje[] }, fecha: { lt: ahora } },
+        { estado: "FACTURADO" as EstadoViaje },
+      ]
+    : [];
+  const viajes = await prisma.viaje.findMany({
+    where: { AND: [sinFactura, { OR: [{ estado: "EIR_RECIBIDO" }, ...otros] }] },
+    select: {
+      id: true, estado: true, fecha: true, createdAt: true, origen: true, destino: true, contenedorNum: true,
+      precio: true, precioConIva: true, cliente: true, empresa: true, clienteId: true,
+      clienteRel: { select: { nombre: true, empresa: true, cuit: true, condicionIva: true } },
+    },
+    orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
+    take: 500,
+  });
+  return viajes.map((v) => {
+    const c = v.clienteRel;
+    const cuit = soloDigitosCuit(c?.cuit);
+    return {
+      id: v.id,
+      estado: v.estado,
+      fecha: (v.fecha ?? v.createdAt).toISOString(),
+      origen: v.origen,
+      destino: v.destino,
+      contenedor: v.contenedorNum,
+      precio: v.precio,
+      precioConIva: v.precioConIva,
+      clienteId: v.clienteId,
+      clienteNombre: (c ? c.empresa?.trim() || c.nombre : v.empresa?.trim() || v.cliente).trim() || "Sin cliente",
+      cuit: cuit.length === 11 ? cuit : null,
+      condicionIva: c?.condicionIva ?? null,
+    };
+  });
+}
+
+/** Lee la factura (PDF o foto) con el gateway de IA. null si no se pudo. */
+export async function leerFacturaIA(archivo: Buffer, mediaType: string): Promise<LecturaFactura | null> {
+  const r = await visionIA(archivo, mediaType, PROMPT_FACTURA, `${IA_SITE_ID}-factura`);
+  return parsearLecturaFactura(r.raw);
+}
+
+export class ErrorFacturar extends Error {
+  constructor(message: string, public status = 422) {
+    super(message);
+  }
+}
+
+/**
+ * Guarda la factura emitida a mano y la vincula a los viajes: Factura (movimiento "emitida", origen "manual",
+ * viajeId = primer viaje por compatibilidad) + una fila FacturaViaje por viaje + viajes a FACTURADO.
+ * Si ese comprobante ya estaba cargado (p. ej. traído por la sincronización con ARCA), no se duplica:
+ * se le suma el archivo (si no tenía) y los viajes.
+ */
+export async function guardarFacturaManual(
+  datos: BorradorFactura,
+  viajeIds: string[],
+  archivo: { url: string; tipo: string } | null
+): Promise<{ facturaId: string; yaExistia: boolean; viajes: number }> {
+  const ids = [...new Set(viajeIds)];
+  return prisma.$transaction(async (tx) => {
+    const viajes = await tx.viaje.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, estado: true, fecha: true, createdAt: true },
+    });
+    if (viajes.length !== ids.length) throw new ErrorFacturar("Algún viaje ya no existe. Recargá la página.", 404);
+    if (viajes.some((v) => v.estado === "PRESUPUESTO" || v.estado === "CANCELADO")) {
+      throw new ErrorFacturar("No se puede facturar un presupuesto ni un viaje cancelado.");
+    }
+    // El primero por fecha queda como viajeId (lo que muestra el resto del admin).
+    const orden = [...viajes].sort((a, b) => (a.fecha ?? a.createdAt).getTime() - (b.fecha ?? b.createdAt).getTime());
+
+    const previa = await tx.factura.findFirst({
+      where: { movimiento: "emitida", tipo: datos.tipo, puntoVenta: datos.puntoVenta, numero: datos.numero },
+      select: { id: true, archivoUrl: true, viajeId: true, cuit: true },
+    });
+    if (previa && previa.cuit && datos.cuit && previa.cuit !== datos.cuit) {
+      throw new ErrorFacturar(
+        `La ${datos.tipo} ${datos.puntoVenta}-${datos.numero} ya está cargada para otro CUIT (${previa.cuit}). Revisá el número.`,
+        409
+      );
+    }
+
+    const facturaId = previa
+      ? (
+          await tx.factura.update({
+            where: { id: previa.id },
+            data: {
+              ...(archivo && !previa.archivoUrl ? { archivoUrl: archivo.url, archivoTipo: archivo.tipo } : {}),
+              ...(previa.viajeId ? {} : { viajeId: orden[0].id }),
+            },
+            select: { id: true },
+          })
+        ).id
+      : (
+          await tx.factura.create({
+            data: {
+              movimiento: "emitida",
+              origen: "manual",
+              tipo: datos.tipo,
+              puntoVenta: datos.puntoVenta,
+              numero: datos.numero,
+              fecha: new Date(`${datos.fecha}T00:00:00Z`),
+              cuit: datos.cuit,
+              razonSocial: datos.razonSocial,
+              montoNeto: datos.montoNeto,
+              iva: datos.iva,
+              otrosTributos: 0,
+              total: datos.total,
+              viajeId: orden[0].id,
+              archivoUrl: archivo?.url ?? null,
+              archivoTipo: archivo?.tipo ?? null,
+            },
+            select: { id: true },
+          })
+        ).id;
+
+    await tx.facturaViaje.createMany({
+      data: orden.map((v) => ({ facturaId, viajeId: v.id })),
+      skipDuplicates: true,
+    });
+    // Nunca retrocede un COBRADO.
+    await tx.viaje.updateMany({
+      where: { id: { in: ids }, estado: { notIn: ["COBRADO", "PRESUPUESTO", "CANCELADO"] } },
+      data: { estado: "FACTURADO" },
+    });
+    return { facturaId, yaExistia: !!previa, viajes: ids.length };
+  });
+}

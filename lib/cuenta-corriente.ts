@@ -284,7 +284,9 @@ export async function registrarCobro(c: NuevoCobro) {
     if (saldadas.length) {
       await tx.factura.updateMany({ where: { id: { in: saldadas } }, data: { estado: "cobrada" } });
       const viajes = await tx.factura.findMany({ where: { id: { in: saldadas }, viajeId: { not: null } }, select: { viajeId: true } });
-      const ids = viajes.map((x) => x.viajeId!).filter(Boolean);
+      // Una factura adjuntada a mano puede cubrir varios viajes (puente FacturaViaje, ver /admin/facturar).
+      const cubiertos = await tx.facturaViaje.findMany({ where: { facturaId: { in: saldadas } }, select: { viajeId: true } });
+      const ids = [...new Set([...viajes.map((x) => x.viajeId!), ...cubiertos.map((x) => x.viajeId)])].filter(Boolean);
       if (ids.length) await tx.viaje.updateMany({ where: { id: { in: ids }, estado: "FACTURADO" }, data: { estado: "COBRADO" } });
     }
     return { pago, aplicado: r2(v.aplicaciones.reduce((s, a) => s + a.monto, 0)) };

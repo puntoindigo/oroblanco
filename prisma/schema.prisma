@@ -133,6 +133,7 @@ model Viaje {
   empleado       Empleado?         @relation(fields: [empleadoId], references: [id])
   gastos         Gasto[]
   facturas       Factura[]
+  facturasViaje  FacturaViaje[] // facturas que cubren este viaje (una factura puede cubrir varios)
   documentos     Documento[]
   utmSource      String?
   utmCampaign    String?
@@ -213,12 +214,31 @@ model Factura {
   gastoId        String?       @unique
   gasto          Gasto?        @relation(fields: [gastoId], references: [id], onDelete: SetNull)
   origen         String? // manual | csv | arca-sync | arca-emision
+  // PDF/foto de la factura emitida a mano y adjuntada desde /admin/facturar (Blob privado, carpeta documentos/).
+  archivoUrl     String?
+  archivoTipo    String? // application/pdf | image/jpeg | image/png
+  // Viajes que cubre. `viajeId` sigue apuntando al primero (compatibilidad); acá están todos.
+  viajes         FacturaViaje[]
   createdAt      DateTime      @default(now())
 
   // A y B (y cada proveedor) tienen numeración propia: la clave incluye tipo y CUIT (emisor en recibidas,
   // receptor en emitidas). Antes era [movimiento, puntoVenta, numero] y pisaba comprobantes distintos.
   @@unique([movimiento, tipo, puntoVenta, numero, cuit])
   @@index([cuit])
+}
+
+// Puente factura ↔ viajes: una factura emitida a mano puede cubrir varios viajes del mismo cliente.
+// Factura.viajeId queda con el primero para el código que lee esa relación.
+model FacturaViaje {
+  id        String   @id @default(cuid())
+  facturaId String
+  factura   Factura  @relation(fields: [facturaId], references: [id], onDelete: Cascade)
+  viajeId   String
+  viaje     Viaje    @relation(fields: [viajeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([facturaId, viajeId])
+  @@index([viajeId])
 }
 
 model Pago {
