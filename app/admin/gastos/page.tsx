@@ -12,11 +12,13 @@ import { actionClass } from "@/components/ui/action";
 import { EmptyState, LoadingState } from "@/components/ui/empty-state";
 import { TableHead, TableShell, rowCls, tableCls, tbodyCls } from "@/components/ui/table-shell";
 import { Pill } from "@/components/ui/pill";
+import GastoTicket from "@/components/admin/gasto-ticket";
 import { etiquetaVinculoGasto, motivoBloqueoGasto, type VinculosGasto } from "@/lib/gastos";
 
 type Gasto = VinculosGasto & {
   id: string; fecha: string; descripcion: string; monto: number; tipo: string;
   nroComprobante: string | null;
+  comprobanteUrl?: string | null;
   vehiculo: { patente: string } | null;
   viaje: { origen: string; destino: string; cliente: string } | null;
   empleado: { id: string; nombre: string; apellido: string | null } | null;
@@ -119,10 +121,12 @@ export default function GastosPage() {
         }
       />
 
+      <GastoTicket vehiculos={vehiculos} onGuardado={(g) => setGastos((prev) => [g as Gasto, ...prev])} />
+
       {/* Formulario */}
       <Panel className="mb-6">
       <form onSubmit={handleAdd}>
-        <PanelHeader title="Registrar gasto" />
+        <PanelHeader title="Cargar a mano" />
         <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-3">
           <input
             type="text"
@@ -186,7 +190,15 @@ export default function GastosPage() {
                     </td>
                     <td className="px-4 py-3 text-xs text-acero font-mono">{g.vehiculo?.patente ?? "—"}</td>
                     <td className="px-4 py-3 text-xs text-acero">{g.empleado ? nombreEmp(g.empleado) : "—"}</td>
-                    <td className="px-4 py-3 text-xs text-acero">{g.nroComprobante ?? "—"}</td>
+                    <td className="px-4 py-3 text-xs text-acero whitespace-nowrap">
+                      {g.nroComprobante ?? (g.comprobanteUrl ? "" : "—")}
+                      {g.comprobanteUrl && (
+                        <a href={`/api/gastos/${g.id}/comprobante`} target="_blank" rel="noopener noreferrer"
+                          className={`${g.nroComprobante ? "ml-2 " : ""}font-medium text-navy-light hover:text-oro`}>
+                          Ver ticket
+                        </a>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       {etiquetaVinculoGasto(g) ? (
                         <Pill tone="info" title={motivoBloqueoGasto(g) ?? undefined}>{etiquetaVinculoGasto(g)}</Pill>
