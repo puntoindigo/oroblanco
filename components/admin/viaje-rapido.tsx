@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy, LoaderCircle, MessageCircle, Mic, Minus, Plus, Sparkles, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useDictado } from "@/lib/hooks/useDictado";
 import { TIPOS_CARGA, TIPOS_CONTENEDOR } from "@/lib/constants";
 import {
   camposFaltantes,
@@ -22,28 +23,6 @@ type VehiculoOpt = { id: string; patente: string; marca: string; modelo: string;
 type BorradorUI = Borrador & { _k: number; vehiculoAuto?: boolean };
 type Creado = { id: string; cliente: string; destino: string; fecha: string | null; linkChofer: string | null };
 type Campo = "cliente" | "origen" | "destino" | "fecha" | "precio" | "chofer" | "vehiculo" | "carga";
-
-// ─── Web Speech API (no está en todos los navegadores ni en los tipos de TS) ──
-
-type ResultadoVoz = { isFinal: boolean; 0: { transcript: string } };
-type Reconocedor = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ResultadoVoz> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type CtorReconocedor = new () => Reconocedor;
-
-function ctorVoz(): CtorReconocedor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: CtorReconocedor; webkitSpeechRecognition?: CtorReconocedor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-const sinSuscripcion = () => () => {};
 
 // ─── Formatos ────────────────────────────────────────────────────────────────
 
@@ -69,8 +48,6 @@ let siguienteK = 1;
 export default function ViajeRapido({ empleados, vehiculos }: { empleados: EmpleadoOpt[]; vehiculos: VehiculoOpt[] }) {
   const [fase, setFase] = useState<"entrada" | "confirmar" | "listo">("entrada");
   const [texto, setTexto] = useState("");
-  const [parcial, setParcial] = useState("");
-  const [escuchando, setEscuchando] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [creando, setCreando] = useState(false);
   const [error, setError] = useState("");
@@ -79,10 +56,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   const [borradores, setBorradores] = useState<BorradorUI[]>([]);
   const [abierto, setAbierto] = useState<{ k: number; campo: Campo } | null>(null);
   const [creados, setCreados] = useState<Creado[]>([]);
-  const reconocedor = useRef<Reconocedor | null>(null);
-  const dictado = useRef("");
-
-  const soportaVoz = useSyncExternalStore(sinSuscripcion, () => !!ctorVoz(), () => false);
+  const { soportaVoz, escuchando, parcial, alternar } = useDictado();
 
   async function interpretar(t: string) {
     const limpio = t.trim();
@@ -117,42 +91,16 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   }
 
   function dictar() {
-    if (escuchando) {
-      reconocedor.current?.stop();
-      return;
-    }
-    const Ctor = ctorVoz();
-    if (!Ctor) return;
-    const r = new Ctor();
-    r.lang = "es-AR";
-    r.interimResults = true;
-    r.continuous = false;
-    dictado.current = texto.trim();
-    r.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) dictado.current = `${dictado.current} ${res[0].transcript}`.trim();
-        else interim += res[0].transcript;
-      }
-      setTexto(dictado.current);
-      setParcial(interim);
-    };
-    r.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") setError("Sin permiso para usar el micrófono.");
-      else if (e.error !== "no-speech" && e.error !== "aborted") setError("No se pudo escuchar. Probá de nuevo o escribilo.");
-    };
-    r.onend = () => {
-      setEscuchando(false);
-      setParcial("");
-      reconocedor.current = null;
+    if (!escuchando) setError("");
+    alternar({
+      base: texto,
+      onTexto: setTexto,
+      onError: setError,
       // Al terminar de hablar, interpreta solo: un toque menos.
-      if (dictado.current) void interpretar(dictado.current);
-    };
-    reconocedor.current = r;
-    setError("");
-    setEscuchando(true);
-    r.start();
+      onFin: (t) => {
+        if (t) void interpretar(t);
+      },
+    });
   }
 
   function actualizar(k: number, patch: Partial<BorradorUI>) {
