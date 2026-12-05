@@ -333,7 +333,10 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
   const incompletos = borradores.some((b) => camposFaltantes(b).length > 0);
 
   return (
-    <div className="space-y-4 pb-24">
+    // En el celular la barra "Crear viaje" queda fija justo encima de la barra inferior del admin
+    // (--admin-bottom-nav + área segura). pb-8 deja lugar al botón del micrófono, que sobresale 1.25rem.
+    // El pb del contenido cubre el alto de esta barra (la de navegación ya la cubre el layout).
+    <div className="space-y-4 pb-32 sm:pb-0">
       <div className="flex items-start justify-between gap-3">
         <button type="button" onClick={() => setFase("entrada")} className="inline-flex items-center gap-1 text-sm text-navy-light hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> Editar texto
@@ -360,7 +363,7 @@ export default function ViajeRapido({ empleados, vehiculos }: { empleados: Emple
 
       {error && <FormMessage>{error}</FormMessage>}
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-navy/8 bg-white/95 px-4 py-3 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
+      <div className="fixed inset-x-0 bottom-[calc(var(--admin-bottom-nav)+env(safe-area-inset-bottom))] z-30 border-t border-navy/8 bg-white/95 px-4 pt-3 pb-8 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
         <ActionButton
           variant="primary"
           size="md"
